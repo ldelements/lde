@@ -1426,9 +1426,9 @@ function applyDatasetCopy(
   const source = physicalFields(copied, schema).match;
   if (match !== undefined && source !== undefined) {
     labels = new Map(values.map((value) => [value, []]));
-    // The companion is a list of strings the projection wrote; a value it
-    // did not write decodes to no id.
-    for (const stored of [dataset[source]].flat() as string[]) {
+    // The companion is a list of strings the projection wrote, absent where no
+    // value had a label; a value it did not write decodes to no id.
+    for (const stored of [dataset[source] ?? []].flat() as string[]) {
       const id = idOfLabelMatch(stored);
       if (id !== undefined && labels.has(id)) {
         (labels.get(id) as string[]).push(labelsOfLabelMatch(stored) as string);

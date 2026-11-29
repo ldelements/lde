@@ -316,6 +316,23 @@ describe('fields declared over the dataset being indexed', () => {
     expect(document).not.toHaveProperty('computed_match');
   });
 
+  it('copies the values without labels where the dataset’s document states none', () => {
+    const unlabelled = {
+      id: DATASET,
+      title_nl: 'Decoraties',
+      publisher: [TRACE],
+    };
+    const document = projectDocument(
+      { '@id': 'https://ex/work/1' },
+      work,
+      schema,
+      { dataset: DATASET, datasetDocument: unlabelled },
+    );
+
+    expect(document.publisher).toEqual([TRACE]);
+    expect(document).not.toHaveProperty('publisher_match');
+  });
+
   it('copies nothing without the dataset’s document', () => {
     const document = projectDocument(
       { '@id': 'https://ex/work/1' },
