@@ -1,3 +1,36 @@
+## 0.67.0 (2026-11-29)
+
+### 🚀 Features
+
+- ⚠️  **search:** declare where a reference’s values come from, so its facet is searched by label ([#1132](https://github.com/ldelements/lde/pull/1132))
+
+### ⚠️  Breaking Changes
+
+- **search:** declare where a reference’s values come from, so its facet is searched by label  ([#1132](https://github.com/ldelements/lde/pull/1132))
+  a facet over from: 'dataset', or over an inline reference’s local
+  identity, is now searched by the labels its documents store instead of the target types’
+  search: alternate names stop matching, and a query finds nothing until the collection is
+  reindexed. ReferenceField.from and KeywordField.from take a ProjectionSource, which may be
+  { dataset: '…' } as well as a ProjectionValue."
+  A	docs/decisions/0046-declare-where-a-references-values-come-from.md
+  M	docs/reference/search.md
+  M	packages/search-pipeline/src/extraction.ts
+  M	packages/search-pipeline/src/search-stages.ts
+  M	packages/search-pipeline/test/search-stages.test.ts
+  M	packages/search-typesense/test/identity-facet.integration.test.ts
+  M	packages/search/src/adapter.ts
+  M	packages/search/src/index.ts
+  M	packages/search/src/label-match.ts
+  M	packages/search/src/project.ts
+  M	packages/search/src/schema.ts
+  A	packages/search/test/declared-sources.test.ts
+  M	packages/search/test/label-match.test.ts
+  M	packages/search/test/qualified-relation.test.ts
+
+### 🧱 Updated Dependencies
+
+- Updated @lde/search to 0.51.0
+
 ## 0.66.4 (2026-11-26)
 
 ### 🧱 Updated Dependencies
