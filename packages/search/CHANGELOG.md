@@ -1,3 +1,9 @@
+## 0.51.1 (2026-11-29)
+
+### 🚀 Features
+
+- **search:** let a search field be declared deprecated ([#1118](https://github.com/ldelements/lde/pull/1118))
+
 ## 0.51.0 (2026-11-29)
 
 ### 🚀 Features

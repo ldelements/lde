@@ -1,3 +1,9 @@
+## 0.67.1 (2026-11-29)
+
+### 🧱 Updated Dependencies
+
+- Updated @lde/search to 0.51.1
+
 ## 0.67.0 (2026-11-29)
 
 ### 🚀 Features

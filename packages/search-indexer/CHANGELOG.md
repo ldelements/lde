@@ -1,3 +1,11 @@
+## 0.55.1 (2026-11-29)
+
+### 🧱 Updated Dependencies
+
+- Updated @lde/search-typesense to 0.67.1
+- Updated @lde/search-pipeline to 0.65.1
+- Updated @lde/search to 0.51.1
+
 ## 0.55.0 (2026-11-29)
 
 ### 🧱 Updated Dependencies

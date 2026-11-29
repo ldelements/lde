@@ -1,3 +1,13 @@
+## 0.56.1 (2026-11-29)
+
+### 🚀 Features
+
+- **search:** let a search field be declared deprecated ([#1118](https://github.com/ldelements/lde/pull/1118))
+
+### 🧱 Updated Dependencies
+
+- Updated @lde/search to 0.51.1
+
 ## 0.56.0 (2026-11-29)
 
 ### 🧱 Updated Dependencies
