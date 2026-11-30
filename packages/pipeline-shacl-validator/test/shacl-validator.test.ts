@@ -95,6 +95,20 @@ describe('ShaclValidator', () => {
     expect(result.violations).toBeGreaterThan(0);
   });
 
+  it('evaluates SHACL-SPARQL constraints', async () => {
+    const validator = new ShaclValidator({
+      shapesFile: join(__dirname, 'fixtures', 'shapes-sparql.ttl'),
+    });
+
+    const result = await validator.validate(
+      parseFixture('lowercase-name.ttl'),
+      dataset,
+    );
+
+    expect(result.conforms).toBe(false);
+    expect(result.violations).toBe(1);
+  });
+
   it('sets a message on the result when reportWriters consumed violations', async () => {
     // The pipeline's halt-mode error reads ValidationResult.message to point
     // operators at the report; without writers there is nowhere to point.
