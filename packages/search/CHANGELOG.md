@@ -1,3 +1,9 @@
+## 0.51.2 (2026-12-02)
+
+### 🩹 Fixes
+
+- **search:** copy a dataset field whose values the dataset labels none of ([#1133](https://github.com/ldelements/lde/pull/1133))
+
 ## 0.51.1 (2026-11-29)
 
 ### 🚀 Features
