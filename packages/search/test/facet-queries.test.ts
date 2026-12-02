@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  facetQueryText,
   facetSearches,
   validateQuery,
   type SearchQuery,
@@ -125,13 +126,13 @@ describe('facetMatchField', () => {
 });
 
 describe('validateQuery on facet queries', () => {
-  it('accepts a query on a queryable facet, and ignores one too short to act on anywhere', () => {
+  it('accepts a query on a queryable facet, and ignores a blank one anywhere', () => {
     expect(
       validateQuery(
         {
           ...base,
           facets: ['keyword', 'creator', 'class'],
-          facetQueries: { keyword: 'boe', creator: 'rem', class: 're' },
+          facetQueries: { keyword: 'b', creator: 'rem', class: ' ' },
         },
         work,
         schema,
@@ -210,18 +211,19 @@ describe('facetSearches with facet queries', () => {
     ]);
   });
 
-  it.each(['', '  ', 're', ' re '])(
-    'treats %j, shorter than three characters, as no query',
-    (text) => {
-      const query: SearchQuery = {
-        ...base,
-        facets: ['keyword'],
-        facetQueries: { keyword: text },
-      };
-      const { facetQueries: _, ...unqueried } = query;
-      expect(facetSearches(query)).toEqual([
-        { query: { ...unqueried, facets: ['keyword'] }, selected: {} },
-      ]);
-    },
-  );
+  it('takes a single character as a query', () => {
+    expect(facetQueryText(' r ')).toBe('r');
+  });
+
+  it.each(['', '  '])('treats %j, blank, as no query', (text) => {
+    const query: SearchQuery = {
+      ...base,
+      facets: ['keyword'],
+      facetQueries: { keyword: text },
+    };
+    const { facetQueries: _, ...unqueried } = query;
+    expect(facetSearches(query)).toEqual([
+      { query: { ...unqueried, facets: ['keyword'] }, selected: {} },
+    ]);
+  });
 });

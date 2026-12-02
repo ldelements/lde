@@ -230,12 +230,17 @@ describe('the cost of a query', () => {
         '{ creativeWorks(perPage: 0) { facets { author(query: "rem") { totalValues } genre(query: "kaa") { totalValues } } } }',
       ),
     ).toBe(1 + (1 + 1) + 1);
-    // Under three characters a query is none, and costs nothing extra.
+    // A blank query is none, and costs nothing extra; one letter is a query.
     expect(
       await costOf(
-        '{ creativeWorks(perPage: 0) { facets { author(query: "re") { totalValues } } } }',
+        '{ creativeWorks(perPage: 0) { facets { author(query: " ") { totalValues } } } }',
       ),
     ).toBe(1 + 1);
+    expect(
+      await costOf(
+        '{ creativeWorks(perPage: 0) { facets { author(query: "r") { totalValues } } } }',
+      ),
+    ).toBe(1 + (1 + 1));
   });
 
   it('charges a query on a facet whose documents store no labels one more per target type', async () => {
