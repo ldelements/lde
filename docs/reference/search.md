@@ -1221,9 +1221,12 @@ A facet that takes a query is one whose values are text someone can type
 
 A reference without a label source holds bare IRIs nobody types, and a
 boolean, range or presence facet has no values to search, so `validateQuery`
-rejects a query on any of them (`not-queryable`). Blank text is no query; a
-single character is one, because a facet’s values are matched within the
-current results, most frequent first.
+rejects a query on any of them (`not-queryable`). Text without a letter or
+digit is no query; a single letter is one. A facet storing labels matches it
+within the current results, most frequent first, so one letter already narrows
+it usefully. A facet searched through its target types picks the most relevant
+matches across their whole collections instead, so a short text there can miss
+the values the results use.
 
 Under a query a facet counts as it does without one – over the documents
 every `where` clause except its own leaves – and returns only the values that

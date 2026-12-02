@@ -215,15 +215,18 @@ describe('facetSearches with facet queries', () => {
     expect(facetQueryText(' r ')).toBe('r');
   });
 
-  it.each(['', '  '])('treats %j, blank, as no query', (text) => {
-    const query: SearchQuery = {
-      ...base,
-      facets: ['keyword'],
-      facetQueries: { keyword: text },
-    };
-    const { facetQueries: _, ...unqueried } = query;
-    expect(facetSearches(query)).toEqual([
-      { query: { ...unqueried, facets: ['keyword'] }, selected: {} },
-    ]);
-  });
+  it.each(['', '  ', '-', ' (/) '])(
+    'treats %j, without a letter or digit, as no query',
+    (text) => {
+      const query: SearchQuery = {
+        ...base,
+        facets: ['keyword'],
+        facetQueries: { keyword: text },
+      };
+      const { facetQueries: _, ...unqueried } = query;
+      expect(facetSearches(query)).toEqual([
+        { query: { ...unqueried, facets: ['keyword'] }, selected: {} },
+      ]);
+    },
+  );
 });

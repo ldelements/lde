@@ -61,7 +61,8 @@ export interface SearchQuery {
    * reference facet matches the labels its documents state for each referent
    * where they store them (`facetMatchField`), and otherwise its referents by
    * the free-text search of the types they belong to, alternate names
-   * included. Blank text is no query ({@link facetQueryText}).
+   * included. Text without a letter or digit is no query
+   * ({@link facetQueryText}).
    *
    * Only a facet {@link isQueryableFacet} admits takes one: a keyword facet,
    * or a reference facet whose values have a label source.
@@ -300,13 +301,15 @@ export function isUnsatisfiable(query: SearchQuery): boolean {
 
 /**
  * A {@link SearchQuery.facetQueries} entry as a search acts on it: the text,
- * trimmed, or `undefined` when there is none or it is blank. A single
- * character is a query: a facet’s values are matched within the current
- * results, most frequent first, so one letter already narrows them usefully.
+ * trimmed, or `undefined` when there is none or it has no letter or digit in
+ * it – blank, or punctuation alone, which matches no value. A single letter
+ * is a query.
  */
 export function facetQueryText(text: string | undefined): string | undefined {
   const trimmed = text?.trim();
-  return trimmed === undefined || trimmed === '' ? undefined : trimmed;
+  return trimmed === undefined || !/[\p{L}\p{N}]/u.test(trimmed)
+    ? undefined
+    : trimmed;
 }
 
 /**

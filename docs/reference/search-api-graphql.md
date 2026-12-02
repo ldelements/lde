@@ -357,7 +357,7 @@ role: { in: ["etser"] } } }` asks for _this person in this role_, where the
   when the engine cannot tell. A selected value that does not match is left
   out – the one exception to a facet reporting its selected values – so read
   the selection from the facet without a query, which an alias can load in
-  the same request. Blank text is no query. A reference facet without a
+  the same request. Text without a letter or digit is no query. A reference facet without a
   label source, and a boolean or range facet, has no `query` argument
   ([facet queries](./search#searching-a-facet-s-values));
   - a numeric field is a [range facet](./search#range-facets) and returns an

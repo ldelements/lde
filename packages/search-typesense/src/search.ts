@@ -620,8 +620,7 @@ export function createTypesenseSearchEngine<
     });
 
     /** The search of the companion: its values matching the text, over the
-     *  facet’s own search. Text with no word in it matches no label, and is
-     *  not sent. */
+     *  facet’s own search. */
     function companionSearchStep(
       facetQuery: FacetQuery,
       search: PlannedSearch,
@@ -635,13 +634,12 @@ export function createTypesenseSearchEngine<
       return {
         facet: facetQuery.facet,
         collections: [collection],
-        searches: text === '' ? [] : [companionSearch(query, match, text)],
+        // `facetQueryText` admitted only text with a word in it.
+        searches: [companionSearch(query, match, text)],
         read: ([result]) => {
-          if (result === undefined) {
-            return { iris: new Set(), capped: false };
-          }
           // A search faceting one field reports exactly that facet.
-          const [matched] = result.facet_counts as NonNullable<
+          const [matched] = (result as TypesenseSearchResponse)
+            .facet_counts as NonNullable<
             TypesenseSearchResponse['facet_counts']
           >;
           const iris = new Set(
@@ -677,7 +675,10 @@ export function createTypesenseSearchEngine<
         collection,
         ...params,
         facet_by: match,
-        ...facetQueryParams(match, text, params.q),
+        // Widened always, free text or not: this search only picks the
+        // candidates, and step two counts each over the documents the hits
+        // come from.
+        ...facetQueryParams(match, text, true),
         max_facet_values: maxCandidates,
         facet_strategy: 'exhaustive',
       };

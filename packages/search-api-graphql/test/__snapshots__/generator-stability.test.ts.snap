@@ -73,7 +73,7 @@ type ThingFacets {
     limit: Int
 
     """
-    Only the values matching this text, counted as without it and capped at \`limit\`. A selected value that does not match is left out. Blank text is no query.
+    Only the values matching this text, counted as without it and capped at \`limit\`. A selected value that does not match is left out. Text without a letter or digit is no query.
     """
     query: String
   ): ValueFacet!
@@ -102,7 +102,7 @@ type ThingFacets {
     limit: Int
 
     """
-    Only the values matching this text, counted as without it and capped at \`limit\`. A selected value that does not match is left out. Blank text is no query.
+    Only the values matching this text, counted as without it and capped at \`limit\`. A selected value that does not match is left out. Text without a letter or digit is no query.
     """
     query: String
   ): ValueFacet!
