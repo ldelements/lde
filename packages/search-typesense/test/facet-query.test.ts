@@ -216,6 +216,28 @@ describe('a query on a reference facet', () => {
     ]);
   });
 
+  it('expands a short prefix fully under free text too', async () => {
+    const { client, performs } = fakeTypesenseClient({ multiSearch: answer });
+    const engine = createTypesenseSearchEngine(client, schema, { collections });
+
+    await engine.searchFacets(work, [
+      { ...query, text: 'portret', facetQueries: { creator: 'r' } },
+    ]);
+
+    // Step one only picks candidates; step two counts them over the hits.
+    expect(
+      performs
+        .flat()
+        .find(
+          (search) => search.collection === 'works' && 'facet_by' in search,
+        ),
+    ).toMatchObject({
+      q: 'portret',
+      facet_query: 'creator_match:r',
+      max_candidates: MAX_PREFIX_CANDIDATES,
+    });
+  });
+
   it('reports no total when step one left referents out', async () => {
     const { client } = fakeTypesenseClient({ multiSearch: answer });
     const engine = createTypesenseSearchEngine(client, schema, {

@@ -168,10 +168,12 @@ export function buildSearchParams(
     ) {
       Object.assign(
         params,
+        // This search counts the facet, so it widens only where no free
+        // text would widen with it.
         facetQueryParams(
           facetQuery.facet.engineField,
           facetQuery.text,
-          params.q,
+          params.q === '*',
         ),
       );
     }
@@ -180,8 +182,7 @@ export function buildSearchParams(
 }
 
 /**
- * The Typesense parameters searching `field`’s values for `text`, in a search
- * whose free text is `q`:
+ * The Typesense parameters searching `field`’s values for `text`:
  *
  * - **`facet_query`.** Typesense reads a colon as the field separator, so one
  *   in the text would break the match; it separates words like a space does.
@@ -189,17 +190,18 @@ export function buildSearchParams(
  *   text, and scales none by word length there, so “rem” matched every value
  *   with a word starting with “reg”. A person filtering a facet sees a typo as
  *   an empty list at once; a wrong match is harder to spot.
- * - **`max_candidates`, in a search without free text.** Typesense expands a
+ * - **`max_candidates`, where `widen` asks for it.** Typesense expands a
  *   prefix to the few words it most often starts, 4 by default, so “p” found
  *   9 of the 18 materials with a word starting with “p”;
  *   {@link MAX_PREFIX_CANDIDATES} expands it to every word in all but the
- *   largest facets. It widens `q` as well, so under free text it is left at
- *   the default: the facet then counts the documents the hits come from.
+ *   largest facets. It widens the search’s free text too, so a search that
+ *   counts the facet itself under free text leaves it at the default: the
+ *   facet then counts the documents the hits come from.
  */
 export function facetQueryParams(
   field: string,
   text: string,
-  q: string | undefined,
+  widen: boolean,
 ): {
   facet_query: string;
   facet_query_num_typos: 0;
@@ -208,7 +210,7 @@ export function facetQueryParams(
   return {
     facet_query: `${field}:${text.replaceAll(':', ' ')}`,
     facet_query_num_typos: 0,
-    ...(q === '*' && { max_candidates: MAX_PREFIX_CANDIDATES }),
+    ...(widen && { max_candidates: MAX_PREFIX_CANDIDATES }),
   };
 }
 
@@ -220,7 +222,7 @@ export const MAX_PREFIX_CANDIDATES = 1000;
 /**
  * The facet a query searches the values of, with the text it searches them
  * with: the first of the query’s facets carrying a
- * {@link SearchQuery.facetQueries} entry long enough to act on
+ * {@link SearchQuery.facetQueries} entry with a word in it
  * (`facetQueryText`), or `undefined` when none does.
  * Typesense takes one `facet_query` per search, and through the engine each
  * facet query has a search of its own (`facetSearches`), so the first is the

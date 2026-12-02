@@ -61,8 +61,8 @@ export interface SearchQuery {
    * reference facet matches the labels its documents state for each referent
    * where they store them (`facetMatchField`), and otherwise its referents by
    * the free-text search of the types they belong to, alternate names
-   * included. Text shorter than {@link MIN_FACET_QUERY_LENGTH} characters,
-   * once trimmed, is no query ({@link facetQueryText}).
+   * included. Text without a letter or digit is no query
+   * ({@link facetQueryText}).
    *
    * Only a facet {@link isQueryableFacet} admits takes one: a keyword facet,
    * or a reference facet whose values have a label source.
@@ -300,20 +300,14 @@ export function isUnsatisfiable(query: SearchQuery): boolean {
 }
 
 /**
- * The fewest characters a facet query must have, once trimmed, to be acted
- * on. Below it, prefix and typo matching match next to nothing or nearly
- * everything, so a shorter query counts as none.
- */
-export const MIN_FACET_QUERY_LENGTH = 3;
-
-/**
  * A {@link SearchQuery.facetQueries} entry as a search acts on it: the text,
- * trimmed, or `undefined` when there is none or it is shorter than
- * {@link MIN_FACET_QUERY_LENGTH} characters once trimmed.
+ * trimmed, or `undefined` when there is none or it has no letter or digit in
+ * it – blank, or punctuation alone, which matches no value. A single letter
+ * is a query.
  */
 export function facetQueryText(text: string | undefined): string | undefined {
   const trimmed = text?.trim();
-  return trimmed === undefined || trimmed.length < MIN_FACET_QUERY_LENGTH
+  return trimmed === undefined || !/[\p{L}\p{N}]/u.test(trimmed)
     ? undefined
     : trimmed;
 }

@@ -495,7 +495,7 @@ export function describeSearchEngineContract(
         for (const facet of facets) {
           const all = unqueried.facets[facet.name];
           const [top] = all?.buckets ?? [];
-          // A value too short to search by says nothing about matching.
+          // A value with no word to search by says nothing about matching.
           const text =
             top === undefined ? undefined : facetQueryText(textOf(facet, top));
           if (all === undefined || top === undefined || text === undefined) {

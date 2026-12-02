@@ -296,13 +296,15 @@ label-match companion below:
   length in a facet query, and scales none by word length there, so “rem”
   matched every value with a word starting with “reg”. Someone filtering a
   facet sees a typo as an empty list at once; a wrong match is harder to spot.
-- **A prefix expands to up to 1000 words** (`max_candidates`), in a search
-  without free text. The default of 4 keeps only the words a prefix most often
-  starts, so “p” found 9 of the 18 materials with a word starting with “p”.
-  Measured on 10040 terms, 1000 expands every one-letter prefix completely, at
-  up to 190 ms per search. The setting widens the free text too, so under a
-  text query it stays at the default, and the facet counts the documents the
-  hits come from.
+- **A prefix expands to up to 1000 words** (`max_candidates`). The default of
+  4 keeps only the words a prefix most often starts, so “p” found 9 of the 18
+  materials with a word starting with “p”, and under the free text “de” “b”
+  found 16 of 76 creators. Measured on 10040 terms, 1000 expands every
+  one-letter prefix completely, at up to 190 ms per search. The setting widens
+  the free text too. A reference facet’s search for its candidates widens
+  anyway, since each candidate is then counted over the documents the hits
+  come from; a literal facet, whose search counts it, widens only without free
+  text, so under a text query a short prefix there still expands to 4 words.
 
 A **reference** facet’s values are IRIs, which `facet_query` would match
 instead of the labels someone types. Its documents therefore carry a

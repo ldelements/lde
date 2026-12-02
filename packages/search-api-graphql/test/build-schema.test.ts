@@ -844,7 +844,7 @@ describe('buildGraphQLSchema', () => {
     expect(result.errors).toBeUndefined();
     expect(facetBatches()).toHaveLength(1);
     const [batch] = facetBatches();
-    // A blank query is none, and so is one under three characters.
+    // A blank query is none; a single character is one.
     expect(
       batch.map((query) => [
         query.facets,
@@ -855,7 +855,7 @@ describe('buildGraphQLSchema', () => {
       [
         ['keyword', 'publisher', 'status', 'terminologySource'],
         { keyword: 5 },
-        { keyword: 'kaart', publisher: 'rijks' },
+        { keyword: 'kaart', publisher: 'rijks', terminologySource: 'ka' },
       ],
     ]);
   });
