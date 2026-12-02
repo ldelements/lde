@@ -1,3 +1,9 @@
+## 0.34.3 (2026-12-02)
+
+### 🩹 Fixes
+
+- **pipeline-shacl-validator:** evaluate SHACL-SPARQL constraints ([#1134](https://github.com/ldelements/lde/pull/1134))
+
 ## 0.34.2 (2026-11-25)
 
 ### 🧱 Updated Dependencies
