@@ -1,0 +1,15 @@
+@prefix sh: <http://www.w3.org/ns/shacl#> .
+@prefix ex: <http://example.org/> .
+
+ex:LowercaseNameShape
+  a sh:NodeShape ;
+  sh:targetClass ex:Person ;
+  sh:message "A name must not start with a lowercase letter." ;
+  sh:sparql [
+    sh:select """
+      SELECT $this ?value WHERE {
+        $this <http://example.org/name> ?value .
+        FILTER(REGEX(STR(?value), "^[a-z]"))
+      }
+    """ ;
+  ] .

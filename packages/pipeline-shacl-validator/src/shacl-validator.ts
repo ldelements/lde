@@ -11,6 +11,8 @@ import type {
 } from '@lde/pipeline';
 // @ts-expect-error -- shacl-engine has no type declarations.
 import ShaclEngine from 'shacl-engine/Validator.js';
+// @ts-expect-error -- shacl-engine has no type declarations.
+import { validations as sparqlValidations } from 'shacl-engine/sparql.js';
 // @ts-expect-error -- rdf-ext has no type declarations.
 import rdf from 'rdf-ext';
 import { rdfDereferencer } from 'rdf-dereference';
@@ -108,7 +110,12 @@ export class ShaclValidator implements Validator {
     const shapes = await this.getShapes();
     const dataDataset = rdf.dataset(quads);
 
-    const validator = new ShaclEngine(shapes, { factory: rdf });
+    // shacl-engine evaluates only SHACL Core unless given the SHACL-SPARQL
+    // validations; without them, sh:sparql constraints are silently skipped.
+    const validator = new ShaclEngine(shapes, {
+      factory: rdf,
+      validations: sparqlValidations,
+    });
     const report = await validator.validate({ dataset: dataDataset });
 
     // Conformance checking per SHACL 1.2 (§6.6): a result fails validation
