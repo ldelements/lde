@@ -1,3 +1,42 @@
+## 0.57.0 (2026-12-02)
+
+### 🚀 Features
+
+- ⚠️  **search:** take a single character as a facet query ([#1135](https://github.com/ldelements/lde/pull/1135))
+
+### ⚠️  Breaking Changes
+
+- **search:** take a single character as a facet query  ([#1135](https://github.com/ldelements/lde/pull/1135))
+  MIN_FACET_QUERY_LENGTH is removed, and facetQueryText returns any
+  non-blank text: a query of one or two characters now filters a facet’s values instead of
+  being ignored.
+  * fix(search-typesense): expand a facet query’s prefix fully under free text
+  - Widen a reference facet’s candidate search always: it only picks candidates,
+    which step two counts over the hits
+  - Treat text without a letter or digit as no facet query, so a typed “-” leaves
+    the facet as it was instead of emptying it
+  - State in the docs which facets match one letter within the current results,
+    and which pick the most relevant matches across their target types"
+  M	docs/reference/search-api-graphql.md
+  M	docs/reference/search-typesense.md
+  M	docs/reference/search.md
+  M	packages/search-api-graphql/src/build-schema.ts
+  M	packages/search-api-graphql/test/__snapshots__/generator-stability.test.ts.snap
+  M	packages/search-api-graphql/test/build-schema.test.ts
+  M	packages/search-api-graphql/test/query-cost.test.ts
+  M	packages/search-typesense/src/query-compiler.ts
+  M	packages/search-typesense/src/search.ts
+  M	packages/search-typesense/test/facet-query.integration.test.ts
+  M	packages/search-typesense/test/facet-query.test.ts
+  M	packages/search/src/index.ts
+  M	packages/search/src/query.ts
+  M	packages/search/src/testing.ts
+  M	packages/search/test/facet-queries.test.ts
+
+### 🧱 Updated Dependencies
+
+- Updated @lde/search to 0.52.0
+
 ## 0.56.2 (2026-12-02)
 
 ### 🧱 Updated Dependencies
