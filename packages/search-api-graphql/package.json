@@ -39,7 +39,7 @@
     "@lde/search": "^0.52.0",
     "commander": "^15.0.0",
     "dataloader": "^2.2.3",
-    "graphql": "^16.9.0",
+    "graphql": "^17.1.0",
     "graphql-query-complexity": "^2.0.0",
     "graphql-yoga": "^6.0.1",
     "negotiator": "^1.1.0",
