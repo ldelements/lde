@@ -94,3 +94,57 @@ about it and does not throw. It returns `{ ok: true, matches }`, or
 `{ ok: false, problems }` with every mistake it found: a value that is not a
 CQL2 JSON object, an unsupported operator, arguments of the wrong shape, an
 unknown or refused property, and an operator that does not fit the property.
+
+## Describing a filter
+
+To show a filter to a person – as a form, a sentence or a list of rules –
+`describeFilter` returns what it says, apart from how CQL2 spells it:
+
+```ts
+import { describeFilter } from '@lde/cql2';
+
+describeFilter({
+  op: 'and',
+  args: [
+    { op: 'a_overlaps', args: [{ property: 'about' }, ['pottery', 'glass']] },
+    { op: '=', args: [{ property: 'genre' }, 'plate'] },
+  ],
+});
+```
+
+```json
+{
+  "kind": "group",
+  "match": "all",
+  "members": [
+    {
+      "kind": "condition",
+      "property": "about",
+      "match": "any",
+      "values": ["pottery", "glass"]
+    },
+    {
+      "kind": "condition",
+      "property": "genre",
+      "match": "any",
+      "values": ["plate"]
+    }
+  ]
+}
+```
+
+A description is a **condition** or a **group**:
+
+| Filter                  | Description                             |
+| ----------------------- | --------------------------------------- |
+| `a_contains`            | condition, `match: 'all'`               |
+| `a_overlaps`, `in`, `=` | condition, `match: 'any'`               |
+| `and`                   | group, `match: 'all'`, with its members |
+| `or`                    | group, `match: 'any'`, with its members |
+
+`=` gives a condition with one value, for which `all` and `any` say the same.
+Groups nest as deep as the filter does.
+
+`describeFilter` takes a filter that was checked. Pass one read from outside
+the program through `compileFilter` first; an operator the package does not
+read throws.
