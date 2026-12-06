@@ -1,3 +1,13 @@
+## 0.52.1 (2026-12-06)
+
+### 🚀 Features
+
+- **search:** let a stored filter carry metadata ([#1143](https://github.com/ldelements/lde/pull/1143))
+
+### 🧱 Updated Dependencies
+
+- Updated @lde/cql2 to 0.0.2
+
 ## 0.52.0 (2026-12-02)
 
 ### 🚀 Features

@@ -1,3 +1,11 @@
+## 0.59.1 (2026-12-06)
+
+### 🧱 Updated Dependencies
+
+- Updated @lde/search-api-graphql to 0.57.1
+- Updated @lde/search-typesense to 0.68.1
+- Updated @lde/search to 0.52.1
+
 ## 0.59.0 (2026-12-02)
 
 ### 🧱 Updated Dependencies
