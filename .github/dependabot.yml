@@ -14,6 +14,11 @@ updates:
         patterns:
           - '@fastify/*'
           - 'fastify'
+      # The parser, generator and rules must share one @traqula/core, or
+      # parsing fails with ‘<SUBRULE> argument is invalid’
+      traqula:
+        patterns:
+          - '@traqula/*'
     ignore:
       # Upgrade Nx manually with `nx migrate latest`
       - dependency-name: '@nx/*'
