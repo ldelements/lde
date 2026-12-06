@@ -35,3 +35,8 @@ updates:
       - dependency-name: 'vite'
       - dependency-name: 'vitest'
       - dependency-name: '@vitest/*'
+      # @escape.tech/graphql-armor-max-depth depends on graphql ^16 (not as a
+      # peer), so graphql 17 would put two copies in the tree; stay on 16
+      # until it supports 17
+      - dependency-name: 'graphql'
+        update-types: ['version-update:semver-major']
