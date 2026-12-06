@@ -39,7 +39,7 @@
     "@rdfjs/serializer-turtle": "^1.1.6",
     "@rdfjs/types": "^2.0.1",
     "@tpluscode/rdf-ns-builders": "^7.0.0",
-    "commander": "^15.0.0",
+    "commander": "^15.1.0",
     "jsonld": "^9.0.0",
     "liquidjs": "^10.30.0",
     "rdf-data-factory": "^2.1.0",
