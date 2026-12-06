@@ -72,12 +72,17 @@ of its type as it is projected, and gets the value of each one it matches.
   expression, and any other key is refused. A saved search with a text query,
   an order or a review step belongs to the application that keeps it; what
   reaches a run is the filter of each search one document can answer.
+- **One key is the owner’s.** An entry may hold `metadata`, which a run never
+  reads, so an application can show the file the run reads and keep a name and
+  a description in it. One designated key keeps the refusal of every other:
+  a misspelt `filter`, or a key a later version would read, cannot be ignored
+  in silence.
 - **A field without a value matches nothing.** `not` is refused for now. What
   it means for a document that lacks the value has to be the same here as in
   an engine that runs the filter as a query, and no adapter does that yet.
 - **The indexer reads a file.** `STORED_FILTERS_FILE` names a JSON file with the
   list. The filters extend the pipeline version, so changing one re-indexes
-  every dataset.
+  every dataset. Its `metadata` is left out of the version.
 
 - **A package of its own reads the filter.** `@lde/cql2` checks a filter
   against the properties it may name and tests a record, and knows nothing of

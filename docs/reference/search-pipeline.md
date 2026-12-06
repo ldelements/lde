@@ -165,7 +165,8 @@ searchIndexerPipeline({
 ```
 
 A filter the schema cannot serve throws at wiring time. The filters extend
-`pipelineVersion`, as the restrictions do.
+`pipelineVersion`, as the restrictions do: by each filter’s `type`, `value` and
+`filter`, so changing only its `metadata` re-indexes nothing.
 
 To change how the stages read, pass `tuning` for every type and `tuningByType`
 per type name: a `batchSize` (roots per Extraction CONSTRUCT) and a

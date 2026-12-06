@@ -37,6 +37,12 @@ export interface StoredFilter {
    * reference is compared by what it stores – for a keyed target its key.
    */
   readonly filter: Cql2Expression;
+  /**
+   * Whatever the filter’s owner keeps with it, such as a name and a
+   * description to show. Never read: it changes neither which documents match
+   * nor the value they get.
+   */
+  readonly metadata?: unknown;
 }
 
 /**
@@ -46,7 +52,8 @@ export interface StoredFilter {
  *
  * The filters are data from outside the program, so nothing about them is
  * assumed. Every mistake is collected and thrown as one error, before the first
- * document is read: a filter that is not CQL2 JSON this function reads, a type
+ * document is read: a key a {@link StoredFilter} does not have, a filter that
+ * is not CQL2 JSON this function reads, a type
  * the schema does not declare, that is keyed on a declared field or that
  * declares no `from: 'matchedFilters'` field, a value that field cannot store, a property that is not a `keyword`
  * or non-inline `reference` field declared before it, and an operator that
@@ -86,7 +93,12 @@ interface CompiledStoredFilter {
   readonly matches: (document: ProjectedNode) => boolean;
 }
 
-const STORED_FILTER_KEYS: readonly string[] = ['type', 'value', 'filter'];
+const STORED_FILTER_KEYS: readonly string[] = [
+  'type',
+  'value',
+  'filter',
+  'metadata',
+];
 
 function compileStoredFilter(
   schema: SearchSchema,
@@ -113,7 +125,7 @@ function compileStoredFilter(
   if (unknownKeys.length > 0) {
     // Ignoring one would apply a filter that says less than its author meant.
     problems.push(
-      `${where} has ${unknownKeys.map((key) => `“${key}”`).join(', ')}; a stored filter holds “type”, “value” and “filter” only.`,
+      `${where} has ${unknownKeys.map((key) => `“${key}”`).join(', ')}; a stored filter holds “type”, “value” and “filter”, and “metadata” for anything else.`,
     );
     return undefined;
   }

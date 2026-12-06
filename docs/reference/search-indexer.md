@@ -268,6 +268,15 @@ Every `CreativeWork` whose `about` holds that term gets the value in the field
 its type declares `from: 'matchedFilters'`. The filter is CQL2 JSON;
 [`@lde/search`](./search.md#stored-filters) lists what it may contain.
 
+An entry may also hold a `metadata` key, for what another application shows
+with the filter, such as its name:
+
+```json
+"metadata": { "name": "Pottery" }
+```
+
+The indexer does not read it, and changing it re-indexes nothing.
+
 Unlike `RESTRICT_ROOTS`, this leaves the index whole: one index serves every
 subset and the full set. A file that cannot be read, is not JSON, or holds a
 filter the mounted schema cannot serve fails the boot. A changed file takes
