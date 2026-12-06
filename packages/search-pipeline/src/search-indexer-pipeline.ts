@@ -353,7 +353,9 @@ function versionWithRestrictions(
  * The pipeline version extended with the stored filters, for the same reason
  * as {@link versionWithRestrictions}: a dataset skipped after a filter changed
  * would keep the values of the old one. As a hash: the version is kept in
- * every dataset’s provenance record, and the filters may be many.
+ * every dataset’s provenance record, and the filters may be many. Only what
+ * decides a document’s values is hashed, so editing a filter’s `metadata`
+ * re-indexes nothing.
  */
 function versionWithStoredFilters(
   pipelineVersion: string | undefined,
@@ -364,7 +366,15 @@ function versionWithStoredFilters(
     storedFilters.length === 0
     ? pipelineVersion
     : `${pipelineVersion}+storedFilters=${createHash('sha256')
-        .update(JSON.stringify(storedFilters))
+        .update(
+          JSON.stringify(
+            storedFilters.map(({ type, value, filter }) => ({
+              type,
+              value,
+              filter,
+            })),
+          ),
+        )
         .digest('hex')}`;
 }
 

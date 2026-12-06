@@ -460,8 +460,21 @@ describe('stored filters the schema cannot serve', () => {
         },
       ]),
     ).toEqual([
-      'Stored filter 1 has “q”; a stored filter holds “type”, “value” and “filter” only.',
+      'Stored filter 1 has “q”; a stored filter holds “type”, “value” and “filter”, and “metadata” for anything else.',
     ]);
+  });
+
+  it('takes metadata, whatever it holds, and leaves it alone', () => {
+    expect(
+      problemsOf([
+        {
+          type: 'CreativeWork',
+          value: SELECTION,
+          filter: about('a_contains', 'x'),
+          metadata: { name: 'Pottery', filter: 'not this one' },
+        },
+      ]),
+    ).toEqual([]);
   });
 
   it('refuses a filter that is not CQL2 JSON it reads', () => {

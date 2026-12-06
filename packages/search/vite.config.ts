@@ -12,7 +12,7 @@ export default mergeConfig(
         thresholds: {
           functions: 100,
           lines: 100,
-          branches: 99.93,
+          branches: 99.94,
           statements: 100,
         },
       },

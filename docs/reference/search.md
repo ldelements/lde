@@ -1822,6 +1822,9 @@ The filter is read by [`@lde/cql2`](./cql2.md), which lists the operators.
   was written last.
 - Several filters may share a value; a document matching any of them gets it
   once.
+- An entry may carry a `metadata` key with anything its owner keeps beside the
+  filter, such as a name and a description to show. It is never read. Any
+  other key is refused, so a misspelt `filter` cannot pass unnoticed.
 
 To show one subset with correct counts on every facet, declare the field
 `filterable` and not `facetable`, and select the subset with a `where` clause

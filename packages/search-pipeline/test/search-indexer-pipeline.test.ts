@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { describe, expect, it, vi } from 'vitest';
 import nock from 'nock';
 import { Dataset, Distribution } from '@lde/dataset';
@@ -565,9 +566,23 @@ describe('searchIndexerPipeline', () => {
       );
     });
 
-    it('re-indexes every dataset when a filter changes', async () => {
-      // As for a restriction: a dataset skipped after a filter changed would
-      // keep the values of the old one.
+    it('reports an entry that is no filter at all, with a version set', () => {
+      // The filters are checked before the version is derived from them.
+      expect(() =>
+        searchIndexerPipeline({
+          schema: marked,
+          datasets: [],
+          writerFor: () => engineWriter,
+          pipelineVersion: '1',
+          storedFilters: [null as unknown as StoredFilter],
+        }),
+      ).toThrow(/Stored filter 1 must be an object/);
+    });
+
+    /** The version a run with these filters records for its dataset. */
+    const versionWith = async (
+      storedFilters: readonly StoredFilter[],
+    ): Promise<string | undefined> => {
       const versions: string[] = [];
       const provenanceStore: ProvenanceStore = {
         get: async () => null,
@@ -599,10 +614,32 @@ describe('searchIndexerPipeline', () => {
         writerFor: () => engineWriter,
         provenanceStore,
         pipelineVersion: '1',
-        storedFilters: [named('ACME')],
+        storedFilters,
       }).run();
 
-      expect(versions[0]).toMatch(/^1\+storedFilters=[0-9a-f]{64}$/);
+      return versions[0];
+    };
+
+    it('re-indexes every dataset when a filter changes', async () => {
+      // As for a restriction: a dataset skipped after a filter changed would
+      // keep the values of the old one.
+      const version = await versionWith([named('ACME')]);
+
+      expect(version).toMatch(/^1\+storedFilters=[0-9a-f]{64}$/);
+      expect(await versionWith([named('Globex')])).not.toBe(version);
+    });
+
+    it('re-indexes nothing when only a filter’s metadata changes', async () => {
+      // The hash of the filters as they were written before metadata existed,
+      // so an index built then is not rebuilt either.
+      const withoutMetadata = `1+storedFilters=${createHash('sha256')
+        .update(JSON.stringify([named('ACME')]))
+        .digest('hex')}`;
+
+      expect(await versionWith([named('ACME')])).toBe(withoutMetadata);
+      expect(
+        await versionWith([{ metadata: { name: 'ACME' }, ...named('ACME') }]),
+      ).toBe(withoutMetadata);
     });
 
     it('leaves the version alone for an empty list', async () => {
