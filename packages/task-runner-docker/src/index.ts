@@ -8,6 +8,8 @@ import Docker, { Container, ContainerCreateOptions } from 'dockerode';
  */
 export type PullPolicy = 'always' | 'missing' | 'never';
 
+const pullPolicies: readonly PullPolicy[] = ['always', 'missing', 'never'];
+
 export interface DockerTaskRunnerOptions {
   image: string;
   /**
@@ -56,6 +58,16 @@ export class DockerTaskRunner implements TaskRunner<Container> {
   private childTasks = new ChildTasks<Container>((task) => this.stop(task));
 
   constructor(options: DockerTaskRunnerOptions) {
+    // A value from untyped config, such as Kubernetes’ ‘IfNotPresent’, would
+    // otherwise pull on every run without a word.
+    if (
+      options.pullPolicy !== undefined &&
+      !pullPolicies.includes(options.pullPolicy)
+    ) {
+      throw new Error(
+        `Unknown pullPolicy ‘${options.pullPolicy}’; use one of ${pullPolicies.map((policy) => `‘${policy}’`).join(', ')}.`,
+      );
+    }
     this.options = {
       docker: new Docker(),
       ...options,
@@ -109,6 +121,10 @@ export class DockerTaskRunner implements TaskRunner<Container> {
 
   /** Creates and starts the container for `command`. */
   private async start(command: string): Promise<Container> {
+    // Before removing the earlier container, so a run that cannot get its
+    // image leaves that container as it was.
+    await this.ensureImage();
+
     if (this.options.containerName) {
       try {
         // A container of this name left behind by an earlier run: removing it
@@ -120,8 +136,6 @@ export class DockerTaskRunner implements TaskRunner<Container> {
         // Ignore if the container does not exist yet.
       }
     }
-
-    await this.pullImage();
 
     const containerOptions: ContainerCreateOptions = {
       Entrypoint: ['sh', '-c'],
@@ -173,10 +187,15 @@ export class DockerTaskRunner implements TaskRunner<Container> {
     return container;
   }
 
-  /** Pulls the image, if {@link DockerTaskRunnerOptions.pullPolicy} asks for it. */
-  private async pullImage(): Promise<void> {
+  /**
+   * Makes sure the image is there to start a container from, pulling it if
+   * {@link DockerTaskRunnerOptions.pullPolicy} asks for it.
+   */
+  private async ensureImage(): Promise<void> {
     const { docker, image, pullPolicy = 'always' } = this.options;
     if (pullPolicy === 'never') {
+      // Fails with a 404 when the image is not available locally.
+      await docker.getImage(image).inspect();
       return;
     }
     if (pullPolicy === 'missing') {
@@ -193,11 +212,11 @@ export class DockerTaskRunner implements TaskRunner<Container> {
     }
 
     const pull = await docker.pull(image);
-    const err = await new Promise<Error | null>((resolve) =>
+    const pullError = await new Promise<Error | null>((resolve) =>
       docker.modem.followProgress(pull, resolve),
     );
-    if (err) {
-      throw err;
+    if (pullError) {
+      throw pullError;
     }
   }
 

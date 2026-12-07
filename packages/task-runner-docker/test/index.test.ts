@@ -1,13 +1,14 @@
 import { describe, expect, it, vi } from 'vitest';
 import type Docker from 'dockerode';
 import type { ContainerCreateOptions } from 'dockerode';
-import { DockerTaskRunner } from '../src/index.js';
+import { DockerTaskRunner, type PullPolicy } from '../src/index.js';
 
 type FakeDocker = Docker & {
   created: ContainerCreateOptions[];
   failNextCreate: boolean;
   failNextWait: boolean;
   stopped: number;
+  removed: number;
   pulls: number;
   /**
    * What looking up the image finds: it is there; it is missing (a 404); the
@@ -22,6 +23,7 @@ function createFakeDocker(): FakeDocker {
   const fake = {
     created: [] as ContainerCreateOptions[],
     stopped: 0,
+    removed: 0,
     failNextCreate: false,
     failNextWait: false,
     pulls: 0,
@@ -65,7 +67,10 @@ function createFakeDocker(): FakeDocker {
     },
     getContainer() {
       return {
-        remove: () => Promise.resolve(),
+        remove: () => {
+          fake.removed++;
+          return Promise.resolve();
+        },
       };
     },
     async createContainer(options: ContainerCreateOptions) {
@@ -287,7 +292,7 @@ describe('DockerTaskRunner', () => {
 
   it('never pulls when the pull policy is never', async () => {
     const docker = createFakeDocker();
-    docker.localImage = 'missing';
+    docker.localImage = 'present';
     const runner = new DockerTaskRunner({
       image: 'example/image',
       pullPolicy: 'never',
@@ -297,6 +302,36 @@ describe('DockerTaskRunner', () => {
     await runner.run('true');
 
     expect(docker.pulls).toBe(0);
+    expect(docker.created).toHaveLength(1);
+  });
+
+  it('keeps the earlier container when the image is not available', async () => {
+    const docker = createFakeDocker();
+    docker.localImage = 'missing';
+    const runner = new DockerTaskRunner({
+      image: 'example/image',
+      containerName: 'example',
+      pullPolicy: 'never',
+      docker,
+    });
+
+    await expect(runner.run('true')).rejects.toThrow('no such image');
+
+    // Removing it first would leave neither the old container nor a new one.
+    expect(docker.removed).toBe(0);
+    expect(docker.created).toHaveLength(0);
+  });
+
+  it('rejects an unknown pull policy', () => {
+    // Kubernetes’ spelling, as untyped config might pass it.
+    expect(
+      () =>
+        new DockerTaskRunner({
+          image: 'example/image',
+          pullPolicy: 'IfNotPresent' as PullPolicy,
+          docker: createFakeDocker(),
+        }),
+    ).toThrow('Unknown pullPolicy ‘IfNotPresent’');
   });
 
   it('stops a running container when this process is interrupted', async () => {
