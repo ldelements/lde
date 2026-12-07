@@ -1,7 +1,8 @@
 import edtf, { parse } from 'edtf';
 import { describe, expect, it } from 'vitest';
-import { EDTF, normalizeDate, type DateLiteral } from '../src/index.js';
+import { normalizeDate, type DateLiteral } from '../src/index.js';
 
+const EDTF = 'http://id.loc.gov/datatypes/edtf/EDTF';
 const XSD = 'http://www.w3.org/2001/XMLSchema#';
 const STRING = `${XSD}string`;
 const DATE = `${XSD}date`;

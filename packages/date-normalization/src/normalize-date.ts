@@ -4,9 +4,6 @@ export interface DateLiteral {
   readonly datatype: string;
 }
 
-/** The datatype of an [EDTF](https://www.loc.gov/standards/datetime/) value. */
-export const EDTF = 'http://id.loc.gov/datatypes/edtf/EDTF';
-
 /**
  * A date literal as SCHEMA-AP-NDE wants it, or `undefined` when the value
  * states no date this function can read without guessing.
@@ -80,6 +77,8 @@ export function normalizeDate(date: DateLiteral): DateLiteral | undefined {
   );
 }
 
+/** The datatype of an [EDTF](https://www.loc.gov/standards/datetime/) value. */
+const EDTF = 'http://id.loc.gov/datatypes/edtf/EDTF';
 const XSD = 'http://www.w3.org/2001/XMLSchema#';
 const XSD_DATE = `${XSD}date`;
 const XSD_DATE_TIME = `${XSD}dateTime`;

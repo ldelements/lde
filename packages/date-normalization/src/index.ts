@@ -1,1 +1,1 @@
-export { EDTF, normalizeDate, type DateLiteral } from './normalize-date.js';
+export { normalizeDate, type DateLiteral } from './normalize-date.js';
