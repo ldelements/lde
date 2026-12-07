@@ -130,6 +130,10 @@ await pipeline.run();
   <td><a href="packages/sparql-anything">@lde/sparql-anything</a><br><a href="https://www.npmjs.com/package/@lde/sparql-anything"><img src="https://img.shields.io/npm/v/@lde/sparql-anything" alt="npm"></a></td>
   <td>Convert tabular and other non-RDF sources to RDF with the SPARQL Anything CLI</td>
 </tr>
+<tr>
+  <td><a href="packages/date-normalization">@lde/date-normalization</a><br><a href="https://www.npmjs.com/package/@lde/date-normalization"><img src="https://img.shields.io/npm/v/@lde/date-normalization" alt="npm"></a></td>
+  <td>Repair date literals: keep valid dates in their own datatype and read catalogue notations such as ‘ca. 1548’ as ISO 8601 or EDTF</td>
+</tr>
 <tr><th colspan="2" align="left">Publication – Serve and document your data</th></tr>
 <tr>
   <td><a href="packages/change-detection">@lde/change-detection</a><br><a href="https://www.npmjs.com/package/@lde/change-detection"><img src="https://img.shields.io/npm/v/@lde/change-detection" alt="npm"></a></td>

@@ -47,6 +47,7 @@ const packageGroups: Record<string, string[]> = {
     'resolver',
     'sparql-importer',
     'sparql-anything',
+    'date-normalization',
   ],
   Publication: [
     'change-detection',

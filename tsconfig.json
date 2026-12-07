@@ -115,6 +115,9 @@
     },
     {
       "path": "./packages/cql2"
+    },
+    {
+      "path": "./packages/date-normalization"
     }
   ],
   "compilerOptions": {
