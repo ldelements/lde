@@ -701,6 +701,9 @@ export class Pipeline<Out = Quad> {
         }),
     };
     let resolved;
+    // Whether the fallback source already took over, which leaves none for a
+    // stage failure to fall back to.
+    let tookOver = false;
     try {
       resolved = await this.distributionResolver.resolve(
         probed,
@@ -724,12 +727,36 @@ export class Pipeline<Out = Quad> {
           verdict: importOutcomeToVerdict(resolved.importFailed, fingerprint),
         });
       }
-      // Record the failure so a dataset whose source is unchanged is not
-      // re-imported every run; it is retried at the next fingerprint change or
-      // version rotation.
-      await this.recordOutcome(runId, dataset, fingerprint, 'failed');
-      skip({ code: 'noDistributionAvailable', message: resolved.message });
-      return;
+      // A source that failed to resolve gives way to the next listed one: an
+      // endpoint after a dump that could not be imported.
+      let fallback: ResolvedDistribution | NoDistributionAvailable | undefined;
+      try {
+        fallback = await this.distributionResolver.resolveFallback?.(
+          probed,
+          importCallbacks,
+        );
+      } catch (error) {
+        skipOnError('resolveFailed', 'Distribution resolution failed', error);
+        return;
+      }
+      if (!(fallback instanceof ResolvedDistribution)) {
+        // Record the failure so a dataset whose source is unchanged is not
+        // re-imported every run; it is retried at the next fingerprint change
+        // or version rotation.
+        await this.recordOutcome(runId, dataset, fingerprint, 'failed');
+        skip({ code: 'noDistributionAvailable', message: resolved.message });
+        return;
+      }
+      // The dataset is recorded under the fingerprint of the source that took
+      // over – null for an endpoint, so the next run retries the import.
+      resolved = fallback;
+      tookOver = true;
+      fingerprint = probed.fallback
+        ? sourceFingerprint(
+            probed.fallback.distribution,
+            probed.fallback.probeResult,
+          )
+        : null;
     }
 
     this.reportSelectedDistribution(runId, dataset, resolved, fingerprint);
@@ -768,6 +795,7 @@ export class Pipeline<Out = Quad> {
       // imported dump has nowhere further to go.
       if (
         stageFailed &&
+        !tookOver &&
         resolved.imported === undefined &&
         this.distributionResolver.resolveFallback
       ) {

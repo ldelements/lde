@@ -226,7 +226,7 @@ describe('distributionResolverFrom', () => {
       configFromEnvironment({
         ...minimal,
         QLEVER_IMAGE: 'adfreiburg/qlever:latest',
-        IMPORT_STRATEGY: 'import',
+        DISTRIBUTION_SOURCES: 'imported',
         DATA_DIR: '/tmp/qlever-data',
       }),
     );
@@ -238,7 +238,7 @@ describe('distributionResolverFrom', () => {
       configFromEnvironment({
         ...minimal,
         QLEVER_MODE: 'remote',
-        IMPORT_STRATEGY: 'import',
+        DISTRIBUTION_SOURCES: 'imported',
         DATA_DIR: '/tmp/qlever-data',
       }),
     );
@@ -250,7 +250,7 @@ describe('distributionResolverFrom', () => {
       configFromEnvironment({
         ...minimal,
         QLEVER_IMAGE: 'adfreiburg/qlever:latest',
-        IMPORT_STRATEGY: 'import',
+        DISTRIBUTION_SOURCES: 'imported',
         DATA_DIR: '/tmp/qlever-data',
         QLEVER_NETWORK: 'app_default',
       }),

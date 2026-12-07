@@ -47,7 +47,7 @@ describe('configFromEnvironment', () => {
       DEFAULT_LOCALE: 'nl',
       REGISTRY_ROOT_TYPES: 'Dataset, Publisher',
       QLEVER_IMAGE: 'adfreiburg/qlever:latest',
-      IMPORT_STRATEGY: 'import',
+      DISTRIBUTION_SOURCES: 'imported',
       DATA_DIR: '/mnt/data',
       RESTRICT_ROOTS: '{"CreativeWork": "?root a ?type"}',
       STORED_FILTERS_FILE: '/mnt/stored-filters.json',
@@ -83,7 +83,7 @@ describe('configFromEnvironment', () => {
       qlever: {
         mode: 'docker',
         image: 'adfreiburg/qlever:latest',
-        strategy: 'import',
+        sources: ['imported'],
         dataDir: '/mnt/data',
       },
     });
@@ -388,7 +388,7 @@ describe('configFromEnvironment', () => {
   });
 
   describe('QLever import', () => {
-    it('defaults to the sparql strategy and /data', () => {
+    it('defaults to the resolver’s sources and /data', () => {
       const config = configFromEnvironment({
         ...minimal,
         QLEVER_IMAGE: 'adfreiburg/qlever:latest',
@@ -396,26 +396,50 @@ describe('configFromEnvironment', () => {
       expect(config.qlever).toEqual({
         mode: 'docker',
         image: 'adfreiburg/qlever:latest',
-        strategy: 'sparql',
         dataDir: '/data',
       });
     });
 
-    it('rejects an unknown strategy', () => {
+    it('reads the sources in order of preference', () => {
+      const config = configFromEnvironment({
+        ...minimal,
+        QLEVER_IMAGE: 'adfreiburg/qlever:latest',
+        DISTRIBUTION_SOURCES: ' imported , endpoint ',
+      });
+      expect(config.qlever?.sources).toEqual(['imported', 'endpoint']);
+    });
+
+    it.each(['always', 'imported,imported', ','])(
+      'rejects the sources “%s”',
+      (sources) => {
+        expect(() =>
+          configFromEnvironment({
+            ...minimal,
+            QLEVER_IMAGE: 'adfreiburg/qlever:latest',
+            DISTRIBUTION_SOURCES: sources,
+          }),
+        ).toThrowError(/DISTRIBUTION_SOURCES must be one of/);
+      },
+    );
+
+    it('rejects the replaced IMPORT_STRATEGY', () => {
       expect(() =>
         configFromEnvironment({
           ...minimal,
           QLEVER_IMAGE: 'adfreiburg/qlever:latest',
-          IMPORT_STRATEGY: 'always',
+          IMPORT_STRATEGY: 'import',
         }),
-      ).toThrowError(/IMPORT_STRATEGY must be one of/);
+      ).toThrowError(/IMPORT_STRATEGY is replaced by DISTRIBUTION_SOURCES/);
     });
 
-    it('rejects a strategy without an image', () => {
+    it('rejects sources without an image', () => {
       expect(() =>
-        configFromEnvironment({ ...minimal, IMPORT_STRATEGY: 'import' }),
+        configFromEnvironment({
+          ...minimal,
+          DISTRIBUTION_SOURCES: 'imported',
+        }),
       ).toThrowError(
-        /IMPORT_STRATEGY requires QLEVER_IMAGE or QLEVER_MODE=remote/,
+        /DISTRIBUTION_SOURCES requires QLEVER_IMAGE or QLEVER_MODE=remote/,
       );
     });
 
@@ -474,12 +498,12 @@ describe('configFromEnvironment', () => {
       const config = configFromEnvironment({
         ...minimal,
         QLEVER_MODE: 'remote',
-        IMPORT_STRATEGY: 'import',
+        DISTRIBUTION_SOURCES: 'imported',
         DATA_DIR: '/mnt/data',
       });
       expect(config.qlever).toEqual({
         mode: 'remote',
-        strategy: 'import',
+        sources: ['imported'],
         dataDir: '/mnt/data',
       });
     });

@@ -3495,6 +3495,113 @@ describe('Pipeline', () => {
       );
     });
 
+    it('falls back to the endpoint after a failed import, recording it under the endpoint’s fingerprint', async () => {
+      const failedImport = {
+        type: 'failed' as const,
+        distribution: dumpDistribution,
+        error: 'QName not allowed for property: rdf:Description',
+      };
+      const endpoint = Distribution.sparql(
+        new URL('http://example.org/sparql'),
+      );
+      const endpointProbe = new SparqlProbeResult(
+        'http://example.org/sparql',
+        new Response('{}', {
+          status: 200,
+          headers: { 'Content-Type': 'application/sparql-results+json' },
+        }),
+        0,
+        'application/sparql-results+json',
+      );
+      const resolver: DistributionResolver = {
+        probe: vi.fn(
+          async (probedDataset: Dataset) =>
+            new ProbedDistributions(
+              probedDataset,
+              [dumpProbe, endpointProbe],
+              { distribution: dumpDistribution, probeResult: dumpProbe },
+              { distribution: endpoint, probeResult: endpointProbe },
+            ),
+        ),
+        resolve: vi.fn(
+          async () =>
+            new NoDistributionAvailable(
+              dataset,
+              'Import failed',
+              [dumpProbe],
+              failedImport,
+            ),
+        ),
+        resolveFallback: vi.fn(
+          async () => new ResolvedDistribution(endpoint, [dumpProbe]),
+        ),
+      };
+      const reporter = makeReporter();
+      const store = makeStore(null);
+
+      const pipeline = new Pipeline({
+        datasetSelector: makeDatasetSelector(dataset),
+        stages: [makeStage('stage1')],
+        writers: writer,
+        distributionResolver: resolver,
+        reporter,
+        provenanceStore: store,
+        pipelineVersion: 'v1',
+      });
+
+      await pipeline.run();
+
+      expect(reporter.distributionValidated).toHaveBeenCalledWith(
+        expect.objectContaining({
+          distribution: dumpDistribution,
+          verdict: expect.objectContaining({
+            valid: false,
+            reason: 'parse-error',
+            validatedFingerprint: currentFingerprint,
+          }),
+        }),
+      );
+      expect(store.set).toHaveBeenCalledWith(
+        dataset.iri,
+        expect.objectContaining({
+          sourceFingerprint: null,
+          status: 'success',
+        }),
+      );
+    });
+
+    it('records a fallback the probe did not name under a null fingerprint', async () => {
+      const endpoint = Distribution.sparql(
+        new URL('http://example.org/sparql'),
+      );
+      const resolver = makeDumpResolver(
+        new NoDistributionAvailable(dataset, 'Import failed', [dumpProbe]),
+      );
+      const withFallback: DistributionResolver = {
+        ...resolver,
+        resolveFallback: vi.fn(
+          async () => new ResolvedDistribution(endpoint, [dumpProbe]),
+        ),
+      };
+      const store = makeStore(null);
+
+      const pipeline = new Pipeline({
+        datasetSelector: makeDatasetSelector(dataset),
+        stages: [makeStage('stage1')],
+        writers: writer,
+        distributionResolver: withFallback,
+        provenanceStore: store,
+        pipelineVersion: 'v1',
+      });
+
+      await pipeline.run();
+
+      expect(store.set).toHaveBeenCalledWith(
+        dataset.iri,
+        expect.objectContaining({ sourceFingerprint: null, status: 'success' }),
+      );
+    });
+
     it('surfaces a valid deep verdict when a distribution imports successfully', async () => {
       const resolver = makeDumpResolver(); // default: imports dumpDistribution, 100 triples
       const reporter = makeReporter();
@@ -3867,6 +3974,38 @@ describe('Pipeline', () => {
             message: expect.stringContaining('Distribution resolution failed'),
           },
           error: new Error('resolve boom', { cause: 'resolve boom' }),
+        }),
+      );
+    });
+
+    it('skips a dataset when resolving its fallback throws', async () => {
+      const resolver: DistributionResolver = {
+        probe: vi.fn(
+          async (probedDataset: Dataset) =>
+            new ProbedDistributions(probedDataset, [], null),
+        ),
+        resolve: vi.fn(
+          async () => new NoDistributionAvailable(dataset, 'Import failed', []),
+        ),
+        resolveFallback: vi.fn().mockRejectedValue('fallback boom'),
+      };
+      const stage = makeStage('stage1');
+      const reporter = makeReporter();
+
+      const pipeline = new Pipeline({
+        datasetSelector: makeDatasetSelector(dataset),
+        stages: [stage],
+        writers: writer,
+        distributionResolver: resolver,
+        reporter,
+      });
+
+      await pipeline.run();
+
+      expect(stage.run).not.toHaveBeenCalled();
+      expect(reporter.datasetSkipped).toHaveBeenCalledWith(
+        expect.objectContaining({
+          reason: expect.objectContaining({ code: 'resolveFailed' }),
         }),
       );
     });

@@ -88,7 +88,7 @@ images.
 | `PIPELINE_VERSION`       | none                         | Version keying the skip decisions; required with `PROVENANCE_FILE`                                                                                    |
 | `QLEVER_MODE`            | `docker` with `QLEVER_IMAGE` | `docker` (sibling containers over the Docker socket) or `remote` (a QLever sidecar in the pod); enables the QLever import path (see below)            |
 | `QLEVER_IMAGE`           | none                         | Image for `docker` mode, e.g. `adfreiburg/qlever:latest`; setting it alone enables `docker` mode. Rejected in `remote` mode                           |
-| `IMPORT_STRATEGY`        | `sparql`                     | `sparql`, `sparqlWithImportFallback` or `import`; requires the import path                                                                            |
+| `DISTRIBUTION_SOURCES`   | `endpoint,imported`          | Sources to process a dataset from, in order of preference: `endpoint`, `imported` or both, e.g. `imported,endpoint`; requires the import path         |
 | `DATA_DIR`               | `/data`                      | Directory for downloaded dumps and QLever index caches                                                                                                |
 | `QLEVER_NETWORK`         | none                         | Docker network the spawned QLever joins; set when the indexer itself runs containerized (see below). `docker` mode only                               |
 | `QLEVER_MEMORY_MAX_SIZE` | `4G`                         | Memory QLever may reserve for queries, e.g. `8G`; raise it when QLever refuses extraction queries (see below). Requires the import path               |
@@ -359,7 +359,7 @@ the indexer image as the pipeline container and these variables on it:
 ```yaml
 env:
   - { name: QLEVER_MODE, value: remote }
-  - { name: IMPORT_STRATEGY, value: sparqlWithImportFallback }
+  - { name: DISTRIBUTION_SOURCES, value: 'imported,endpoint' }
   - { name: DATA_DIR, value: /data }
 ```
 

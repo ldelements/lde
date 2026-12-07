@@ -314,8 +314,8 @@ describe('ImportResolver', () => {
     );
   });
 
-  describe('import strategy', () => {
-    it('ignores an available SPARQL endpoint and imports instead', async () => {
+  describe('sources', () => {
+    it('imports instead of using an available SPARQL endpoint when only imported is listed', async () => {
       const dataset = makeDataset();
       const distribution = Distribution.sparql(new URL(SPARQL_URL));
       const inner = innerWithSparqlEndpoint(dataset, distribution, [
@@ -337,7 +337,7 @@ describe('ImportResolver', () => {
       const resolver = new ImportResolver(inner, {
         importer: mockImporter,
         server,
-        strategy: 'import',
+        sources: ['imported'],
       });
       const result = await resolve(resolver, dataset);
 
@@ -375,7 +375,7 @@ describe('ImportResolver', () => {
       const resolver = new ImportResolver(inner, {
         importer: mockImporter,
         server: makeServer(),
-        strategy: 'import',
+        sources: ['imported'],
       });
       const result = await resolve(resolver, dataset);
 
@@ -385,7 +385,7 @@ describe('ImportResolver', () => {
       expect(noDistribution.importFailed?.type).toBe('failed');
     });
 
-    it('default strategy preserves existing sparql-first behaviour', async () => {
+    it('prefers the SPARQL endpoint by default', async () => {
       const dataset = makeDataset();
       const distribution = Distribution.sparql(new URL(SPARQL_URL));
       const inner = innerWithSparqlEndpoint(dataset, distribution, [
@@ -403,14 +403,114 @@ describe('ImportResolver', () => {
       expect((result as ResolvedDistribution).distribution).toBe(distribution);
       expect(mockImporter.import).not.toHaveBeenCalled();
     });
+
+    it('chooses the dump over an available SPARQL endpoint when imported comes first', async () => {
+      const dataset = makeDataset();
+      const endpoint = Distribution.sparql(new URL(SPARQL_URL));
+      const inner = innerWithSparqlEndpoint(dataset, endpoint, [
+        dataDumpProbeResult,
+      ]);
+      const resolver = new ImportResolver(inner, {
+        importer: { import: vi.fn() },
+        server: makeServer(),
+        sources: ['imported', 'endpoint'],
+      });
+
+      const probed = await resolver.probe(dataset);
+
+      expect(probed.source?.distribution).toBe(dataset.distributions[0]);
+    });
+
+    it('chooses the SPARQL endpoint when imported comes first but no dump passed probing', async () => {
+      const dataset = makeDataset();
+      const endpoint = Distribution.sparql(new URL(SPARQL_URL));
+      const inner = innerWithSparqlEndpoint(dataset, endpoint, [
+        sparqlProbeResult(),
+      ]);
+      const mockImporter = { import: vi.fn() };
+      const resolver = new ImportResolver(inner, {
+        importer: mockImporter,
+        server: makeServer(),
+        sources: ['imported', 'endpoint'],
+      });
+
+      const result = await resolve(resolver, dataset);
+
+      expect((result as ResolvedDistribution).distribution).toBe(endpoint);
+      expect(mockImporter.import).not.toHaveBeenCalled();
+    });
+
+    it('uses the SPARQL endpoint listed after a dump that fails to import', async () => {
+      const dataset = makeDataset();
+      const endpoint = Distribution.sparql(new URL(SPARQL_URL));
+      const inner = innerWithSparqlEndpoint(dataset, endpoint, [
+        dataDumpProbeResult,
+      ]);
+      const failedImport = {
+        type: 'failed',
+        distribution: dataset.distributions[0],
+        error: 'Parse error',
+      };
+      const server = makeServer();
+      const resolver = new ImportResolver(inner, {
+        importer: { import: vi.fn().mockResolvedValue(failedImport) },
+        server,
+        sources: ['imported', 'endpoint'],
+      });
+
+      const probed = await resolver.probe(dataset);
+      const resolved = await resolver.resolve(probed);
+      const fallback = await resolver.resolveFallback(probed);
+
+      expect((resolved as NoDistributionAvailable).importFailed).toEqual(
+        failedImport,
+      );
+      expect(fallback).toBeInstanceOf(ResolvedDistribution);
+      expect((fallback as ResolvedDistribution).distribution).toBe(endpoint);
+      expect((fallback as ResolvedDistribution).imported).toBeUndefined();
+      expect(server.start).not.toHaveBeenCalled();
+    });
+
+    it('does not use a SPARQL endpoint that is not listed', async () => {
+      const dataset = makeDataset();
+      const endpoint = Distribution.sparql(new URL(SPARQL_URL));
+      const inner = innerWithSparqlEndpoint(dataset, endpoint, [
+        sparqlProbeResult(),
+      ]);
+      const resolver = new ImportResolver(inner, {
+        importer: { import: vi.fn() },
+        server: makeServer(),
+        sources: ['imported'],
+      });
+
+      const result = await resolve(resolver, dataset);
+
+      expect(result).toBeInstanceOf(NoDistributionAvailable);
+    });
+
+    it('does not import a dump when imported is not listed', async () => {
+      const dataset = makeDataset();
+      const inner = innerNoSparqlEndpoint(dataset, [dataDumpProbeResult]);
+      const mockImporter = { import: vi.fn() };
+      const resolver = new ImportResolver(inner, {
+        importer: mockImporter,
+        server: makeServer(),
+        sources: ['endpoint'],
+      });
+
+      const result = await resolve(resolver, dataset);
+
+      expect(result).toBeInstanceOf(NoDistributionAvailable);
+      expect(mockImporter.import).not.toHaveBeenCalled();
+    });
   });
 
   describe('reactive dump fallback', () => {
     /** A probed dataset whose chosen source is a SPARQL endpoint, but which
      * also has an importable dump that passed probing. */
-    function probedEndpointWithDump(): {
+    function endpointWithDump(): {
       dataset: Dataset;
-      probed: ProbedDistributions;
+      inner: DistributionResolver;
     } {
       const sparqlDistribution = Distribution.sparql(new URL(SPARQL_URL));
       const downloadDistribution = new Distribution(
@@ -421,21 +521,19 @@ describe('ImportResolver', () => {
         iri: new URL('http://example.org/dataset'),
         distributions: [sparqlDistribution, downloadDistribution],
       });
-      const sparqlProbe = sparqlProbeResult();
-      const probed = new ProbedDistributions(
-        dataset,
-        [sparqlProbe, dataDumpProbeResult],
-        { distribution: sparqlDistribution, probeResult: sparqlProbe },
-      );
-      return { dataset, probed };
+      const inner = innerWithSparqlEndpoint(dataset, sparqlDistribution, [
+        sparqlProbeResult(),
+        dataDumpProbeResult,
+      ]);
+      return { dataset, inner };
     }
 
     function dummyInner(): DistributionResolver {
       return { probe: vi.fn(), resolve: vi.fn() };
     }
 
-    it('imports the dump, ignoring the endpoint, when enabled', async () => {
-      const { dataset, probed } = probedEndpointWithDump();
+    it('imports the dump, ignoring the endpoint, when imported is listed after endpoint', async () => {
+      const { dataset, inner } = endpointWithDump();
       const importedDistribution = Distribution.sparql(
         new URL('http://localhost:7878/sparql'),
       );
@@ -449,13 +547,14 @@ describe('ImportResolver', () => {
         }),
       };
       const server = makeServer();
-      const resolver = new ImportResolver(dummyInner(), {
+      const resolver = new ImportResolver(inner, {
         importer: mockImporter,
         server,
-        strategy: 'sparqlWithImportFallback',
       });
 
-      const result = await resolver.resolveFallback(probed);
+      const result = await resolver.resolveFallback(
+        await resolver.probe(dataset),
+      );
 
       expect(mockImporter.import).toHaveBeenCalledWith([
         dataset.distributions[1],
@@ -470,15 +569,38 @@ describe('ImportResolver', () => {
       expect(resolved.imported?.tripleCount).toBe(99);
     });
 
-    it('returns NoDistributionAvailable without importing when disabled', async () => {
-      const { probed } = probedEndpointWithDump();
+    it('returns NoDistributionAvailable without importing when imported is not listed', async () => {
+      const { dataset, inner } = endpointWithDump();
+      const mockImporter = { import: vi.fn() };
+      const resolver = new ImportResolver(inner, {
+        importer: mockImporter,
+        server: makeServer(),
+        sources: ['endpoint'],
+      });
+
+      const result = await resolver.resolveFallback(
+        await resolver.probe(dataset),
+      );
+
+      expect(result).toBeInstanceOf(NoDistributionAvailable);
+      expect(mockImporter.import).not.toHaveBeenCalled();
+    });
+
+    it('does not import when the probed dump is not among the importable candidates', async () => {
+      const dataset = makeDataset();
       const mockImporter = { import: vi.fn() };
       const resolver = new ImportResolver(dummyInner(), {
         importer: mockImporter,
         server: makeServer(),
       });
+      // A source no successful probe backs, as a hand-built probe result can
+      // name.
+      const probed = new ProbedDistributions(dataset, [], {
+        distribution: dataset.distributions[0],
+        probeResult: dataDumpProbeResult,
+      });
 
-      const result = await resolver.resolveFallback(probed);
+      const result = await resolver.resolve(probed);
 
       expect(result).toBeInstanceOf(NoDistributionAvailable);
       expect(mockImporter.import).not.toHaveBeenCalled();
@@ -499,7 +621,6 @@ describe('ImportResolver', () => {
       const resolver = new ImportResolver(dummyInner(), {
         importer: mockImporter,
         server: makeServer(),
-        strategy: 'sparqlWithImportFallback',
       });
 
       const result = await resolver.resolveFallback(probed);

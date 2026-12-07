@@ -77,7 +77,7 @@ const pipeline = searchIndexerPipeline({
       image: 'adfreiburg/qlever:latest',
       dataDir: './data',
     }),
-    strategy: 'import',
+    sources: ['imported'],
   }),
   writerFor: (searchType, schema) =>
     new InPlaceRebuild(typesenseClient, searchType, { schema }),

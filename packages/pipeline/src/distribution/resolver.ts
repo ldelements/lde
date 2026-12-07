@@ -57,6 +57,11 @@ export class ProbedDistributions {
     readonly dataset: Dataset,
     readonly probeResults: ProbeResultType[],
     readonly source: ProbedSource | null,
+    /**
+     * The source to take over when {@link source} fails, for
+     * {@link DistributionResolver.resolveFallback}; `null` if there is none.
+     */
+    readonly fallback: ProbedSource | null = null,
   ) {}
 }
 
@@ -89,15 +94,15 @@ export interface DistributionResolver {
     callbacks?: ResolveCallbacks,
   ): Promise<ResolvedDistribution | NoDistributionAvailable>;
   /**
-   * Re-resolve a dataset to an alternative source after the primary source
-   * (a live SPARQL endpoint) failed to serve the analysis stages. Returns an
-   * imported data dump as a {@link ResolvedDistribution}, or
-   * {@link NoDistributionAvailable} when no fallback exists or reactive
-   * fallback is not enabled.
+   * Resolve the {@link ProbedDistributions.fallback} source after the probed
+   * source failed: a data dump that could not be imported, or a live SPARQL
+   * endpoint that could not serve the analysis stages. Returns
+   * {@link NoDistributionAvailable} when there is no fallback.
    *
-   * Resolvers without a dump to fall back to (e.g.
+   * Resolvers without a source to fall back to (e.g.
    * {@link SparqlDistributionResolver}) omit this method; the pipeline then
-   * keeps the endpoint-sourced partial results.
+   * records the dataset as failed, or keeps the endpoint-sourced partial
+   * results.
    */
   resolveFallback?(
     probed: ProbedDistributions,
