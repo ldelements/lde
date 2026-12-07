@@ -1,6 +1,6 @@
 {
   "name": "@lde/date-normalization",
-  "version": "0.0.0",
+  "version": "0.0.1",
   "description": "Repair date literals: keep valid dates in their own datatype and rewrite catalogue notations such as ‘ca. 1548’ or ‘1710/11’ as ISO 8601 or EDTF",
   "repository": {
     "url": "git+https://github.com/ldelements/lde.git",
