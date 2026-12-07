@@ -38,7 +38,7 @@
     "@lde/sparql-qlever": "^0.23.0",
     "commander": "^15.1.0",
     "tslib": "^2.3.0",
-    "typesense": "^3.2.0"
+    "typesense": "^3.3.0"
   },
   "nx": {
     "targets": {

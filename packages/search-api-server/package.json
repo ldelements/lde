@@ -33,7 +33,7 @@
     "@lde/search-typesense": "^0.68.1",
     "@whatwg-node/server": "^0.13.3",
     "tslib": "^2.3.0",
-    "typesense": "^3.2.0"
+    "typesense": "^3.3.0"
   },
   "nx": {
     "targets": {
