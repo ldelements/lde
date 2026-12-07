@@ -1,3 +1,9 @@
+## 0.23.1 (2026-12-07)
+
+### 🧱 Updated Dependencies
+
+- Updated @lde/task-runner-docker to 0.5.1
+
 ## 0.23.0 (2026-11-15)
 
 ### 🩹 Fixes

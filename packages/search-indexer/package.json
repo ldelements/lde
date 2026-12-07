@@ -1,6 +1,6 @@
 {
   "name": "@lde/search-indexer",
-  "version": "0.56.1",
+  "version": "0.56.2",
   "description": "The @lde/search-pipeline indexer as a bootable process and prebuilt Docker image: loads a mounted schema-declaration module, dataset selection, Typesense connection and rebuild mode from the environment, then runs the object-grain searchIndexerPipeline once to completion. The composition layer that binds the engine-agnostic @lde/search-pipeline stages to @lde/search-typesense – the write-path counterpart of @lde/search-api-server.",
   "repository": {
     "url": "git+https://github.com/ldelements/lde.git",
@@ -35,7 +35,7 @@
     "@lde/search": "^0.52.1",
     "@lde/search-pipeline": "^0.66.1",
     "@lde/search-typesense": "^0.68.1",
-    "@lde/sparql-qlever": "^0.23.0",
+    "@lde/sparql-qlever": "^0.23.1",
     "commander": "^15.1.0",
     "tslib": "^2.3.0",
     "typesense": "^3.3.0"

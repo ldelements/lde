@@ -1,3 +1,9 @@
+## 0.56.2 (2026-12-07)
+
+### 🧱 Updated Dependencies
+
+- Updated @lde/sparql-qlever to 0.23.1
+
 ## 0.56.1 (2026-12-06)
 
 ### 🧱 Updated Dependencies
