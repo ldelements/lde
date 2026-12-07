@@ -47,7 +47,7 @@ describe('configFromEnvironment', () => {
       DEFAULT_LOCALE: 'nl',
       REGISTRY_ROOT_TYPES: 'Dataset, Publisher',
       QLEVER_IMAGE: 'adfreiburg/qlever:latest',
-      DISTRIBUTION_SOURCES: 'imported',
+      DISTRIBUTION_SOURCES: 'dump',
       DATA_DIR: '/mnt/data',
       RESTRICT_ROOTS: '{"CreativeWork": "?root a ?type"}',
       STORED_FILTERS_FILE: '/mnt/stored-filters.json',
@@ -83,7 +83,7 @@ describe('configFromEnvironment', () => {
       qlever: {
         mode: 'docker',
         image: 'adfreiburg/qlever:latest',
-        sources: ['imported'],
+        sources: ['dump'],
         dataDir: '/mnt/data',
       },
     });
@@ -404,12 +404,12 @@ describe('configFromEnvironment', () => {
       const config = configFromEnvironment({
         ...minimal,
         QLEVER_IMAGE: 'adfreiburg/qlever:latest',
-        DISTRIBUTION_SOURCES: ' imported , endpoint ',
+        DISTRIBUTION_SOURCES: ' dump , endpoint ',
       });
-      expect(config.qlever?.sources).toEqual(['imported', 'endpoint']);
+      expect(config.qlever?.sources).toEqual(['dump', 'endpoint']);
     });
 
-    it.each(['always', 'imported,imported', ','])(
+    it.each(['always', 'dump,dump', ','])(
       'rejects the sources “%s”',
       (sources) => {
         expect(() =>
@@ -436,7 +436,7 @@ describe('configFromEnvironment', () => {
       expect(() =>
         configFromEnvironment({
           ...minimal,
-          DISTRIBUTION_SOURCES: 'imported',
+          DISTRIBUTION_SOURCES: 'dump',
         }),
       ).toThrowError(
         /DISTRIBUTION_SOURCES requires QLEVER_IMAGE or QLEVER_MODE=remote/,
@@ -498,12 +498,12 @@ describe('configFromEnvironment', () => {
       const config = configFromEnvironment({
         ...minimal,
         QLEVER_MODE: 'remote',
-        DISTRIBUTION_SOURCES: 'imported',
+        DISTRIBUTION_SOURCES: 'dump',
         DATA_DIR: '/mnt/data',
       });
       expect(config.qlever).toEqual({
         mode: 'remote',
-        sources: ['imported'],
+        sources: ['dump'],
         dataDir: '/mnt/data',
       });
     });

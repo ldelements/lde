@@ -315,7 +315,7 @@ describe('ImportResolver', () => {
   });
 
   describe('sources', () => {
-    it('imports instead of using an available SPARQL endpoint when only imported is listed', async () => {
+    it('imports instead of using an available SPARQL endpoint when only dump is listed', async () => {
       const dataset = makeDataset();
       const distribution = Distribution.sparql(new URL(SPARQL_URL));
       const inner = innerWithSparqlEndpoint(dataset, distribution, [
@@ -337,7 +337,7 @@ describe('ImportResolver', () => {
       const resolver = new ImportResolver(inner, {
         importer: mockImporter,
         server,
-        sources: ['imported'],
+        sources: ['dump'],
       });
       const result = await resolve(resolver, dataset);
 
@@ -375,7 +375,7 @@ describe('ImportResolver', () => {
       const resolver = new ImportResolver(inner, {
         importer: mockImporter,
         server: makeServer(),
-        sources: ['imported'],
+        sources: ['dump'],
       });
       const result = await resolve(resolver, dataset);
 
@@ -404,7 +404,7 @@ describe('ImportResolver', () => {
       expect(mockImporter.import).not.toHaveBeenCalled();
     });
 
-    it('chooses the dump over an available SPARQL endpoint when imported comes first', async () => {
+    it('chooses the dump over an available SPARQL endpoint when dump comes first', async () => {
       const dataset = makeDataset();
       const endpoint = Distribution.sparql(new URL(SPARQL_URL));
       const inner = innerWithSparqlEndpoint(dataset, endpoint, [
@@ -413,7 +413,7 @@ describe('ImportResolver', () => {
       const resolver = new ImportResolver(inner, {
         importer: { import: vi.fn() },
         server: makeServer(),
-        sources: ['imported', 'endpoint'],
+        sources: ['dump', 'endpoint'],
       });
 
       const probed = await resolver.probe(dataset);
@@ -421,7 +421,7 @@ describe('ImportResolver', () => {
       expect(probed.source?.distribution).toBe(dataset.distributions[0]);
     });
 
-    it('chooses the SPARQL endpoint when imported comes first but no dump passed probing', async () => {
+    it('chooses the SPARQL endpoint when dump comes first but no dump passed probing', async () => {
       const dataset = makeDataset();
       const endpoint = Distribution.sparql(new URL(SPARQL_URL));
       const inner = innerWithSparqlEndpoint(dataset, endpoint, [
@@ -431,7 +431,7 @@ describe('ImportResolver', () => {
       const resolver = new ImportResolver(inner, {
         importer: mockImporter,
         server: makeServer(),
-        sources: ['imported', 'endpoint'],
+        sources: ['dump', 'endpoint'],
       });
 
       const result = await resolve(resolver, dataset);
@@ -455,7 +455,7 @@ describe('ImportResolver', () => {
       const resolver = new ImportResolver(inner, {
         importer: { import: vi.fn().mockResolvedValue(failedImport) },
         server,
-        sources: ['imported', 'endpoint'],
+        sources: ['dump', 'endpoint'],
       });
 
       const probed = await resolver.probe(dataset);
@@ -480,7 +480,7 @@ describe('ImportResolver', () => {
       const resolver = new ImportResolver(inner, {
         importer: { import: vi.fn() },
         server: makeServer(),
-        sources: ['imported'],
+        sources: ['dump'],
       });
 
       const result = await resolve(resolver, dataset);
@@ -488,7 +488,7 @@ describe('ImportResolver', () => {
       expect(result).toBeInstanceOf(NoDistributionAvailable);
     });
 
-    it('does not import a dump when imported is not listed', async () => {
+    it('does not import a dump when dump is not listed', async () => {
       const dataset = makeDataset();
       const inner = innerNoSparqlEndpoint(dataset, [dataDumpProbeResult]);
       const mockImporter = { import: vi.fn() };
@@ -532,7 +532,7 @@ describe('ImportResolver', () => {
       return { probe: vi.fn(), resolve: vi.fn() };
     }
 
-    it('imports the dump, ignoring the endpoint, when imported is listed after endpoint', async () => {
+    it('imports the dump, ignoring the endpoint, when dump is listed after endpoint', async () => {
       const { dataset, inner } = endpointWithDump();
       const importedDistribution = Distribution.sparql(
         new URL('http://localhost:7878/sparql'),
@@ -569,7 +569,7 @@ describe('ImportResolver', () => {
       expect(resolved.imported?.tripleCount).toBe(99);
     });
 
-    it('returns NoDistributionAvailable without importing when imported is not listed', async () => {
+    it('returns NoDistributionAvailable without importing when dump is not listed', async () => {
       const { dataset, inner } = endpointWithDump();
       const mockImporter = { import: vi.fn() };
       const resolver = new ImportResolver(inner, {

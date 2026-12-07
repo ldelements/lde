@@ -121,8 +121,8 @@ export interface ProvenanceConfig {
  */
 export type QleverConfig = {
   /** The sources to process a dataset from, in order of preference
-   *  (`DISTRIBUTION_SOURCES`, e.g. `imported,endpoint`): its live SPARQL
-   *  `endpoint`, or a data dump `imported` into QLever. Unset, the
+   *  (`DISTRIBUTION_SOURCES`, e.g. `dump,endpoint`): its live SPARQL
+   *  `endpoint`, or a data `dump` imported into QLever. Unset, the
    *  `ImportResolver` default applies: the endpoint, then the dump. */
   readonly sources?: DistributionSources;
   /** Directory for downloaded dumps and QLever index caches. */
@@ -525,7 +525,7 @@ function qleverFromEnvironment(
   const sourceList = environment['DISTRIBUTION_SOURCES'];
   if (environment['IMPORT_STRATEGY']) {
     problems.push(
-      'IMPORT_STRATEGY is replaced by DISTRIBUTION_SOURCES: “sparqlWithImportFallback” is its default, “import” is “imported”',
+      'IMPORT_STRATEGY is replaced by DISTRIBUTION_SOURCES: “sparqlWithImportFallback” is its default, “import” is “dump”',
     );
   }
   const network = environment['QLEVER_NETWORK'];

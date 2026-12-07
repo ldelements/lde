@@ -1848,7 +1848,7 @@ describe('Pipeline', () => {
         dataset,
         sparqlDistribution,
         expect.anything(),
-        expect.objectContaining({ source: 'imported' }),
+        expect.objectContaining({ source: 'dump' }),
       );
     });
 

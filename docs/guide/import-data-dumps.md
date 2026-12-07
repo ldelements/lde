@@ -34,7 +34,7 @@ const pipeline = new Pipeline({
   distributionResolver: new ImportResolver(new SparqlDistributionResolver(), {
     importer,
     server,
-    sources: ['imported', 'endpoint'],
+    sources: ['dump', 'endpoint'],
   }),
 });
 ```
@@ -43,13 +43,13 @@ The pipeline calls the resolver’s `cleanup()` after each dataset – not once 
 
 ## Choose the sources
 
-`sources` lists where a dataset may be processed from, in order of preference: its own SPARQL `endpoint`, or a data dump `imported` into the local server. The first that passes probing is used; when it fails, the next takes over.
+`sources` lists where a dataset may be processed from, in order of preference: its own SPARQL `endpoint`, or a data `dump` imported into the local server. The first that passes probing is used; when it fails, the next takes over.
 
-- `['endpoint', 'imported']` (default) – query the endpoint; import the dump when there is no endpoint, or when the endpoint fails a stage at runtime, in which case the pipeline discards the partial output and re-runs all stages against the import.
-- `['imported', 'endpoint']` – import the dump; query the endpoint when there is no dump or it fails to import.
-- `['imported']` – always import the dump, never query an endpoint.
+- `['endpoint', 'dump']` (default) – query the endpoint; import the dump when there is no endpoint, or when the endpoint fails a stage at runtime, in which case the pipeline discards the partial output and re-runs all stages against the import.
+- `['dump', 'endpoint']` – import the dump; query the endpoint when there is no dump or it fails to import.
+- `['dump']` – always import the dump, never query an endpoint.
 
-Put `imported` first when you [skip unchanged datasets](./skip-unchanged-datasets): an endpoint has no change signal, so a dataset read from one is reprocessed on every run, while an unchanged dump is skipped. It also pays when endpoints are slow. See the [distribution resolver reference](../reference/pipeline#distribution-resolver) for the full semantics.
+Put `dump` first when you [skip unchanged datasets](./skip-unchanged-datasets): an endpoint has no change signal, so a dataset read from one is reprocessed on every run, while an unchanged dump is skipped. It also pays when endpoints are slow. See the [distribution resolver reference](../reference/pipeline#distribution-resolver) for the full semantics.
 
 ## Import a local file
 

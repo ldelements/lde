@@ -1287,7 +1287,7 @@ export class Pipeline<Out = Quad> {
         const childOutput = await runScratchStage(
           stage.stages[i],
           currentDistribution,
-          'imported',
+          'dump',
         );
         outputFiles.push(childOutput);
 
@@ -1367,5 +1367,5 @@ function mapProbeResult(
 
 /** What kind of source a resolved distribution serves the stages. */
 function sourceKindOf(resolved: ResolvedDistribution): SourceKind {
-  return resolved.imported === undefined ? 'endpoint' : 'imported';
+  return resolved.imported === undefined ? 'endpoint' : 'dump';
 }

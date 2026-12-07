@@ -240,8 +240,8 @@ describe('SparqlItemSelector', () => {
   it('pages an imported dump in 1000 when the batchSize is smaller', async () => {
     // Batches are cut from the page, so a page per batch would cost the stage
     // a SELECT round trip before every batch.
-    expect(await firstLimit(10, { source: 'imported' })).toBe('1000');
-    expect(await firstLimit(undefined, { source: 'imported' })).toBe('1000');
+    expect(await firstLimit(10, { source: 'dump' })).toBe('1000');
+    expect(await firstLimit(undefined, { source: 'dump' })).toBe('1000');
   });
 
   it('caps an imported dump’s page at what maxResults needs, but not below a batch', async () => {
@@ -252,7 +252,7 @@ describe('SparqlItemSelector', () => {
         maxResults,
         fetcher: fetcher as never,
       });
-      await selectAll(selector, batchSize, { source: 'imported' });
+      await selectAll(selector, batchSize, { source: 'dump' });
       return /LIMIT\s+(\d+)/.exec(queries[0] ?? '')?.[1];
     };
     expect(await limitFor(50, 10)).toBe('50');
@@ -269,7 +269,7 @@ describe('SparqlItemSelector', () => {
   });
 
   it('pages an imported dump in the batchSize when it is larger than 1000', async () => {
-    expect(await firstLimit(1500, { source: 'imported' })).toBe('1500');
+    expect(await firstLimit(1500, { source: 'dump' })).toBe('1500');
   });
 
   it('uses pageSize over the batchSize', async () => {

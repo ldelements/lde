@@ -17,9 +17,9 @@ import type { SourceKind } from '../stage.js';
  * at most once, in order of preference. For parsing a configured value.
  */
 export const distributionSourceOrders = [
-  ['endpoint', 'imported'],
-  ['imported', 'endpoint'],
-  ['imported'],
+  ['endpoint', 'dump'],
+  ['dump', 'endpoint'],
+  ['dump'],
   ['endpoint'],
 ] as const satisfies readonly (readonly SourceKind[])[];
 
@@ -31,7 +31,7 @@ export interface ImportResolverOptions {
   server: SparqlServer;
   /**
    * The sources to process a dataset from, in order of preference: the
-   * dataset’s own SPARQL `endpoint`, or a data dump `imported` into
+   * dataset’s own SPARQL `endpoint`, or a data `dump` imported into
    * {@link server}. A kind left out is never used.
    *
    * The first listed source that passes probing is used. When it fails, the
@@ -40,18 +40,18 @@ export interface ImportResolverOptions {
    * an endpoint that fails a stage gives way to a dump listed after it,
    * against which the pipeline re-runs all stages.
    *
-   * - `['endpoint', 'imported']` (default) – query the endpoint, importing the
+   * - `['endpoint', 'dump']` (default) – query the endpoint, importing the
    *   dump when there is no endpoint or it cannot serve the stages.
-   * - `['imported', 'endpoint']` – import the dump, querying the endpoint when
+   * - `['dump', 'endpoint']` – import the dump, querying the endpoint when
    *   there is no dump or it cannot be imported. Pays off when an unchanged
    *   dump lets the pipeline skip the dataset, or when endpoints are slow.
-   * - `['imported']` – only ever import a dump.
+   * - `['dump']` – only ever import a dump.
    * - `['endpoint']` – never import a dump, as if not wrapped at all.
    *
    * Whatever the order, every distribution is probed, so probe results are
    * still collected for reporting.
    *
-   * @default ['endpoint', 'imported']
+   * @default ['endpoint', 'dump']
    */
   sources?: DistributionSources;
 }
@@ -76,7 +76,7 @@ export class ImportResolver implements DistributionResolver {
     private readonly inner: DistributionResolver,
     private readonly options: ImportResolverOptions,
   ) {
-    this.sources = options.sources ?? ['endpoint', 'imported'];
+    this.sources = options.sources ?? ['endpoint', 'dump'];
   }
 
   async probe(
@@ -90,7 +90,7 @@ export class ImportResolver implements DistributionResolver {
     // would import.
     const available: Record<SourceKind, ProbedSource | null> = {
       endpoint: probed.source,
-      imported: this.selectImportCandidate(dataset, probed.probeResults),
+      dump: this.selectImportCandidate(dataset, probed.probeResults),
     };
     const [source = null, fallback = null] = this.sources
       .map((kind) => available[kind])
