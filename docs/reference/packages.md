@@ -29,6 +29,7 @@ Transform, enrich and analyse datasets with SPARQL pipelines.
 | [@lde/resolver](./resolver)                                 | Resolve external references with a durable store, bounds and retry        |
 | [@lde/sparql-importer](./sparql-importer)                   | Import data dumps to a local SPARQL endpoint for querying                 |
 | [@lde/sparql-anything](./sparql-anything)                   | Convert tabular and other non-RDF sources to RDF with SPARQL Anything     |
+| [@lde/date-normalization](./date-normalization)             | Repair date literals into ISO 8601 or EDTF                                |
 
 ## Publication
 
