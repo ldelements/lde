@@ -112,7 +112,7 @@ export interface SearchStageType {
    * than at 10; past 100 the query grows faster than it saves. A live endpoint
    * shared with other users keeps 10.
    *
-   * @default { endpoint: 10, imported: 100 }
+   * @default { endpoint: 10, dump: 100 }
    */
   batchSize?: StageOptions<TypedSearchDocument>['batchSize'];
   /** Maximum concurrent in-flight SPARQL queries for this stage. @default 10 */
@@ -413,7 +413,7 @@ export function registrySource(
 }
 
 /** {@link SearchStageType.batchSize} when the type sets none. */
-export const defaultBatchSize = { endpoint: 10, imported: 100 } as const;
+export const defaultBatchSize = { endpoint: 10, dump: 100 } as const;
 
 /**
  * A transform passing each referent of the type’s `searchable` references –

@@ -203,7 +203,7 @@ export interface SearchIndexerPipelineOptions {
  *       image: 'adfreiburg/qlever:latest',
  *       dataDir: './data',
  *     }),
- *     strategy: 'import',
+ *     sources: ['dump'],
  *   }),
  *   writerFor: (searchType, schema) =>
  *     new InPlaceRebuild(typesenseClient, searchType, { schema }),
@@ -391,10 +391,9 @@ function tuningFor(
   const own = Object.hasOwn(tuningByType, searchType.name)
     ? tuningByType[searchType.name]
     : {};
-  const imported = own?.batchSize ?? tuning.batchSize;
+  const dump = own?.batchSize ?? tuning.batchSize;
   return {
-    batchSize:
-      imported === undefined ? undefined : { ...defaultBatchSize, imported },
+    batchSize: dump === undefined ? undefined : { ...defaultBatchSize, dump },
     maxConcurrency: own?.maxConcurrency ?? tuning.maxConcurrency,
   };
 }

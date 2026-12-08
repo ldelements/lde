@@ -312,11 +312,11 @@ describe('searchIndexerPipeline', () => {
     it('batches 100 roots from an imported dump and 10 from an endpoint by default', () => {
       expect(tuningOf(build({}))).toEqual({
         Dataset: {
-          batchSize: { endpoint: 10, imported: 100 },
+          batchSize: { endpoint: 10, dump: 100 },
           maxConcurrency: 10,
         },
         Organization: {
-          batchSize: { endpoint: 10, imported: 100 },
+          batchSize: { endpoint: 10, dump: 100 },
           maxConcurrency: 10,
         },
       });
@@ -329,11 +329,11 @@ describe('searchIndexerPipeline', () => {
         tuningOf(build({ tuning: { batchSize: 50, maxConcurrency: 4 } })),
       ).toEqual({
         Dataset: {
-          batchSize: { endpoint: 10, imported: 50 },
+          batchSize: { endpoint: 10, dump: 50 },
           maxConcurrency: 4,
         },
         Organization: {
-          batchSize: { endpoint: 10, imported: 50 },
+          batchSize: { endpoint: 10, dump: 50 },
           maxConcurrency: 4,
         },
       });
@@ -349,11 +349,11 @@ describe('searchIndexerPipeline', () => {
         ),
       ).toEqual({
         Dataset: {
-          batchSize: { endpoint: 10, imported: 50 },
+          batchSize: { endpoint: 10, dump: 50 },
           maxConcurrency: 4,
         },
         Organization: {
-          batchSize: { endpoint: 10, imported: 200 },
+          batchSize: { endpoint: 10, dump: 200 },
           maxConcurrency: 4,
         },
       });

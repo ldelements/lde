@@ -273,7 +273,7 @@ export class SparqlItemSelector implements ItemSelector {
     source: SelectOptions['source'],
   ): number {
     const batch = batchSize ?? endpointPageSize;
-    if (source !== 'imported') return batch;
+    if (source !== 'dump') return batch;
     const page = Math.max(batch, importedPageSize);
     return this.maxResults === undefined
       ? page

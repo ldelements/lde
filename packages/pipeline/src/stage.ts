@@ -143,7 +143,7 @@ export interface StageOptions<Out = Quad> {
    * ({@link RunOptions.source}).
    *
    * ```ts
-   * batchSize: { endpoint: 10, imported: 100 }
+   * batchSize: { endpoint: 10, dump: 100 }
    * ```
    *
    * @default 10
@@ -234,9 +234,9 @@ export interface StageOptions<Out = Quad> {
 
 /**
  * What a stage reads: a live SPARQL `endpoint` the dataset publishes, or a
- * data dump the pipeline `imported` into a store of its own for the run.
+ * data `dump` the pipeline imported into a store of its own for the run.
  */
-export type SourceKind = 'endpoint' | 'imported';
+export type SourceKind = 'endpoint' | 'dump';
 
 export interface RunOptions extends Pick<
   ReadOptions,

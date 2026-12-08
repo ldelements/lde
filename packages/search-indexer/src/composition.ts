@@ -143,7 +143,7 @@ export function distributionResolverFrom(
   return new ImportResolver(new SparqlDistributionResolver(), {
     importer,
     server,
-    strategy: config.qlever.strategy,
+    sources: config.qlever.sources,
   });
 }
 

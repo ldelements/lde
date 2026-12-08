@@ -1,5 +1,9 @@
 import { Dataset } from '@lde/dataset';
 import type { SearchCriteria } from '@lde/dataset-registry-client';
+import {
+  distributionSourceOrders,
+  type DistributionSources,
+} from '@lde/pipeline';
 import type { ExtractionTuning } from '@lde/search-pipeline';
 import { dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -79,7 +83,7 @@ export interface IndexerConfig {
    *  (`PROVENANCE_FILE` + `PIPELINE_VERSION`). */
   readonly provenance?: ProvenanceConfig;
   /** The QLever import path (`QLEVER_MODE` + `QLEVER_IMAGE` +
-   *  `IMPORT_STRATEGY` + `DATA_DIR` + `QLEVER_MEMORY_MAX_SIZE`): import data dumps into a
+   *  `DISTRIBUTION_SOURCES` + `DATA_DIR` + `QLEVER_MEMORY_MAX_SIZE`): import data dumps into a
    *  pipeline-controlled QLever instead of relying on live SPARQL endpoints
    *  alone. */
   readonly qlever?: QleverConfig;
@@ -116,8 +120,11 @@ export interface ProvenanceConfig {
  * by `QLEVER_MODE`.
  */
 export type QleverConfig = {
-  /** When to import a data dump instead of querying a live endpoint. */
-  readonly strategy: 'sparql' | 'sparqlWithImportFallback' | 'import';
+  /** The sources to process a dataset from, in order of preference
+   *  (`DISTRIBUTION_SOURCES`, e.g. `dump,endpoint`): its live SPARQL
+   *  `endpoint`, or a data `dump` imported into QLever. Unset, the
+   *  `ImportResolver` default applies: the endpoint, then the dump. */
+  readonly sources?: DistributionSources;
   /** Directory for downloaded dumps and QLever index caches. */
   readonly dataDir: string;
   /**
@@ -152,12 +159,6 @@ const QLEVER_MODES = ['docker', 'remote'] as const;
 /** A size QLever’s `--memory-max-size` reads: a number and a unit, such as
  *  `8G`, `8 GB` or `512M`. */
 const MEMORY_SIZE = /^\d+(\.\d+)?\s?[kmgt]b?$/i;
-
-const IMPORT_STRATEGIES = [
-  'sparql',
-  'sparqlWithImportFallback',
-  'import',
-] as const;
 
 /**
  * Read the {@link IndexerConfig} from environment variables. Reports **all**
@@ -521,16 +522,21 @@ function qleverFromEnvironment(
   problems: string[],
 ): QleverConfig | undefined {
   const image = environment['QLEVER_IMAGE'];
-  const strategy = environment['IMPORT_STRATEGY'];
+  const sourceList = environment['DISTRIBUTION_SOURCES'];
+  if (environment['IMPORT_STRATEGY']) {
+    problems.push(
+      'IMPORT_STRATEGY is replaced by DISTRIBUTION_SOURCES: “sparqlWithImportFallback” is its default, “import” is “dump”',
+    );
+  }
   const network = environment['QLEVER_NETWORK'];
   const memoryMaxSize = environment['QLEVER_MEMORY_MAX_SIZE'];
   // QLEVER_IMAGE alone is how the Docker mode has always been enabled. An
   // empty QLEVER_MODE, as a template renders an unset one, counts as unset.
   const mode = environment['QLEVER_MODE'] || (image ? 'docker' : undefined);
   if (mode === undefined) {
-    if (strategy) {
+    if (sourceList) {
       problems.push(
-        'IMPORT_STRATEGY requires QLEVER_IMAGE or QLEVER_MODE=remote: without an import engine there is nothing to import into',
+        'DISTRIBUTION_SOURCES requires QLEVER_IMAGE or QLEVER_MODE=remote: without an import engine there is nothing to import into',
       );
     }
     if (network) {
@@ -551,12 +557,14 @@ function qleverFromEnvironment(
     );
     return undefined;
   }
-  if (
-    strategy !== undefined &&
-    !(IMPORT_STRATEGIES as readonly string[]).includes(strategy)
-  ) {
+  // Empty, as a template renders an unset variable, counts as unset.
+  const listed = names(sourceList).join(',');
+  const sources = distributionSourceOrders.find(
+    (order) => order.join(',') === listed,
+  );
+  if (sourceList && !sources) {
     problems.push(
-      `IMPORT_STRATEGY must be one of ${IMPORT_STRATEGIES.map((name) => `“${name}”`).join(', ')}, got “${strategy}”`,
+      `DISTRIBUTION_SOURCES must be one of ${distributionSourceOrders.map((order) => `“${order.join(',')}”`).join(', ')}, got “${sourceList}”`,
     );
   }
   if (memoryMaxSize && !MEMORY_SIZE.test(memoryMaxSize)) {
@@ -565,7 +573,7 @@ function qleverFromEnvironment(
     );
   }
   const common = {
-    strategy: (strategy ?? 'sparql') as QleverConfig['strategy'],
+    ...(sources ? { sources } : {}),
     dataDir: environment['DATA_DIR'] ?? '/data',
     ...(memoryMaxSize ? { memoryMaxSize } : {}),
   };

@@ -1358,16 +1358,16 @@ describe('Stage', () => {
       return selectFn.mock.calls[0][1];
     }
 
-    const batchSize = { endpoint: 10, imported: 100 };
+    const batchSize = { endpoint: 10, dump: 100 };
 
     it('takes the endpoint size when the run names no source', async () => {
       expect(await selectedBatchSize({ batchSize })).toBe(10);
     });
 
-    it('takes the imported size for an imported source', async () => {
-      expect(
-        await selectedBatchSize({ batchSize }, { source: 'imported' }),
-      ).toBe(100);
+    it('takes the dump size for a dump source', async () => {
+      expect(await selectedBatchSize({ batchSize }, { source: 'dump' })).toBe(
+        100,
+      );
     });
 
     it('takes the endpoint size for a stage that substitutes its source', async () => {
@@ -1382,7 +1382,7 @@ describe('Stage', () => {
                 new URL('http://registry.example.org/sparql'),
               ),
           },
-          { source: 'imported' },
+          { source: 'dump' },
         ),
       ).toBe(10);
     });
@@ -1392,14 +1392,14 @@ describe('Stage', () => {
       expect(
         await selectedBatchSize(
           { batchSize, sourceFor: (_dataset, resolved) => resolved },
-          { source: 'imported' },
+          { source: 'dump' },
         ),
       ).toBe(100);
     });
 
     it('takes a single size for either source', async () => {
       expect(
-        await selectedBatchSize({ batchSize: 50 }, { source: 'imported' }),
+        await selectedBatchSize({ batchSize: 50 }, { source: 'dump' }),
       ).toBe(50);
     });
 
@@ -1418,11 +1418,11 @@ describe('Stage', () => {
       });
 
       await stage.run(dataset, distribution, collectingWriter(), {
-        source: 'imported',
+        source: 'dump',
       });
 
       expect(selectFn.mock.calls[0][2]).toEqual(
-        expect.objectContaining({ source: 'imported' }),
+        expect.objectContaining({ source: 'dump' }),
       );
     });
 
@@ -1438,11 +1438,11 @@ describe('Stage', () => {
             }
           },
         },
-        batchSize: { endpoint: 1, imported: 5 },
+        batchSize: { endpoint: 1, dump: 5 },
       });
 
       await stage.run(dataset, distribution, collectingWriter(), {
-        source: 'imported',
+        source: 'dump',
       });
 
       expect(reader.read).toHaveBeenCalledTimes(1);

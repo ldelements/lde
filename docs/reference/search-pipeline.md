@@ -77,7 +77,7 @@ const pipeline = searchIndexerPipeline({
       image: 'adfreiburg/qlever:latest',
       dataDir: './data',
     }),
-    strategy: 'import',
+    sources: ['dump'],
   }),
   writerFor: (searchType, schema) =>
     new InPlaceRebuild(typesenseClient, searchType, { schema }),
@@ -410,7 +410,7 @@ declaration serves a deployment that sources it differently.
 Each `SearchStageType` entry carries three knobs beyond its selector and
 readers:
 
-- **`batchSize`** (default `{ endpoint: 10, imported: 100 }`) – roots (and so
+- **`batchSize`** (default `{ endpoint: 10, dump: 100 }`) – roots (and so
   documents) per batch: **the memory bound**. Under a root-bound selector it
   moves memory and request count, never output. Each batch is one Extraction
   CONSTRUCT, whose planning costs the same however many roots it binds, so a

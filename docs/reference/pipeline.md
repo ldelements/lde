@@ -80,19 +80,22 @@ const selector = new CombinedSelector([registrySelector, directorySelector]);
 
 Resolves each dataset to a usable SPARQL endpoint. `SparqlDistributionResolver` probes a dataset’s own endpoint; wrap it in `ImportResolver` to add the ability to import a data dump into a local SPARQL server.
 
-`ImportResolver`’s `strategy` controls how the source is chosen, ordered by how eagerly a dump is imported:
+`ImportResolver`’s `sources` lists where a dataset may be processed from, in order of preference: its own SPARQL `endpoint`, or a data `dump` imported into the local server. A kind left out is never used.
 
 ```typescript
 const resolver = new ImportResolver(new SparqlDistributionResolver(), {
   importer,
   server,
-  strategy: 'sparqlWithImportFallback',
+  sources: ['dump', 'endpoint'],
 });
 ```
 
-- `'sparql'` (default) – use the dataset’s own SPARQL endpoint when one is available; import a data dump only when no endpoint responds.
-- `'sparqlWithImportFallback'` – like `'sparql'`, but also fall back to the data dump when the endpoint passes probing yet a stage fails against it at runtime. The pipeline discards the endpoint-sourced partial output and re-runs all stages against the import. Once the re-run succeeds, the dataset is recorded under the dump’s change fingerprint, so a next run in which the endpoint fails probing can skip an [unchanged dump](../guide/skip-unchanged-datasets); a run in which the endpoint passes probing tries it again first. If the reset or the re-run fails, the record keeps the endpoint’s fingerprint and the dataset is retried. Use this when endpoints are present but unreliable for heavy aggregate queries.
-- `'import'` – always import the data dump, even when a working endpoint is advertised.
+The first listed source that passes probing is used; when it fails, the next listed source takes over:
+
+- A dump that fails to import gives way to an endpoint listed after it. The dump’s failed import is still reported as an invalid deep validity verdict, and the dataset is recorded under the endpoint’s fingerprint, so – like any dataset an endpoint served – it is reprocessed, and the import retried, on the next run.
+- An endpoint that passes probing yet fails a stage at runtime gives way to a dump listed after it. The pipeline discards the endpoint-sourced partial output and re-runs all stages against the import. Once the re-run succeeds, the dataset is recorded under the dump’s change fingerprint, so a next run in which the endpoint fails probing can skip an [unchanged dump](../guide/skip-unchanged-datasets); a run in which the endpoint passes probing tries it again first. If the reset or the re-run fails, the record keeps the endpoint’s fingerprint and the dataset is retried.
+
+The default, `['endpoint', 'dump']`, suits endpoints that are present but unreliable for heavy aggregate queries. Put `dump` first when you skip unchanged datasets – an endpoint has no change fingerprint, so a dataset read from one is reprocessed on every run – or when endpoints are slow. List only `dump` to never query an endpoint. The type admits only these orders and `['endpoint']`, each kind at most once; `distributionSourceOrders` lists them for parsing a configured value.
 
 `SparqlDistributionResolver` accepts a `timeout` option (default: 5000 ms) that bounds each probe request.
 
@@ -151,11 +154,11 @@ new Stage({
   name: 'extract',
   itemSelector,
   readers: reader,
-  batchSize: { endpoint: 10, imported: 100 },
+  batchSize: { endpoint: 10, dump: 100 },
 });
 ```
 
-The pipeline tells the stage which kind it reads: `imported` when the [distribution resolver](#distribution-resolver) imported a data dump, `endpoint` otherwise. A stage whose `sourceFor` substitutes another distribution reads a source the pipeline did not resolve, so it takes the `endpoint` value. A [chained](#chaining-stages) child reads its parent’s output, which the pipeline serves itself, so it takes the `imported` value.
+The pipeline tells the stage which kind it reads: `dump` when the [distribution resolver](#distribution-resolver) imported a data dump, `endpoint` otherwise. A stage whose `sourceFor` substitutes another distribution reads a source the pipeline did not resolve, so it takes the `endpoint` value. A [chained](#chaining-stages) child reads its parent’s output, which the pipeline serves itself, so it takes the `dump` value.
 
 #### Concurrency
 
@@ -173,7 +176,7 @@ Datasets served by one endpoint share its limit and its pauses, while separate e
 
 `expectsOutput` (default: `false`) marks a stage whose query must yield at least one quad. A supported stage that produces none is then treated as a hard failure rather than a legitimately empty result.
 
-Set it for scalar aggregates such as `SELECT (COUNT(*) AS ?n)`, which always return exactly one row – so zero output can only mean the endpoint truncated or aborted the response (e.g. a timeout surfaced as an empty `HTTP 200`). The failure flows through like any other hard stage failure, triggering the [reactive dump fallback](#distribution-resolver) when `strategy: 'sparqlWithImportFallback'` is configured. Leave it `false` for stages that may legitimately be empty, such as class or property partitions of a dataset that lacks that structure.
+Set it for scalar aggregates such as `SELECT (COUNT(*) AS ?n)`, which always return exactly one row – so zero output can only mean the endpoint truncated or aborted the response (e.g. a timeout surfaced as an empty `HTTP 200`). The failure flows through like any other hard stage failure, triggering the [reactive dump fallback](#distribution-resolver) when `dump` is listed after `endpoint` in `sources`. Leave it `false` for stages that may legitimately be empty, such as class or property partitions of a dataset that lacks that structure.
 
 #### Projecting batches with `project`
 
