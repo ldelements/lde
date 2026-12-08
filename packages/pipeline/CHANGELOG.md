@@ -1,3 +1,47 @@
+## 0.52.0 (2026-12-08)
+
+### 🚀 Features
+
+- ⚠️  **pipeline:** order distribution sources in ImportResolver ([#1151](https://github.com/ldelements/lde/pull/1151))
+
+### ⚠️  Breaking Changes
+
+- **pipeline:** order distribution sources in ImportResolver  ([#1151](https://github.com/ldelements/lde/pull/1151))
+  ImportResolverOptions.strategy is replaced by sources. Migrate
+  'sparqlWithImportFallback' to the default (['endpoint', 'imported']) and 'import' to
+  ['imported']. 'sparql' has no equivalent: the default now imports the dump when an endpoint
+  fails a stage. The search-indexer’s IMPORT_STRATEGY is replaced by DISTRIBUTION_SOURCES
+  (e.g. imported,endpoint) and is rejected when set.
+  * docs(search-pipeline): use ImportResolver’s sources in the example
+  * feat(pipeline)!: rename source kind imported to dump
+  - Rename SourceKind 'imported' to 'dump', so a source names the distribution it
+    reads, as 'endpoint' does
+  - Rename the matching batchSize key and DISTRIBUTION_SOURCES value
+  BREAKING CHANGE: SourceKind 'imported' is now 'dump': write batchSize as
+  { endpoint, dump }, sources as ['dump', 'endpoint'] and DISTRIBUTION_SOURCES as dump,endpoint."
+  M	docs/guide/import-data-dumps.md
+  M	docs/reference/pipeline.md
+  M	docs/reference/search-indexer.md
+  M	docs/reference/search-pipeline.md
+  M	packages/pipeline/src/distribution/importResolver.ts
+  M	packages/pipeline/src/distribution/index.ts
+  M	packages/pipeline/src/distribution/resolver.ts
+  M	packages/pipeline/src/pipeline.ts
+  M	packages/pipeline/src/sparql/selector.ts
+  M	packages/pipeline/src/stage.ts
+  M	packages/pipeline/test/distribution/importResolver.test.ts
+  M	packages/pipeline/test/pipeline.test.ts
+  M	packages/pipeline/test/sparql/selector.test.ts
+  M	packages/pipeline/test/stage.test.ts
+  M	packages/pipeline/vite.config.ts
+  M	packages/search-indexer/src/composition.ts
+  M	packages/search-indexer/src/config.ts
+  M	packages/search-indexer/test/composition.test.ts
+  M	packages/search-indexer/test/config.test.ts
+  M	packages/search-pipeline/src/search-indexer-pipeline.ts
+  M	packages/search-pipeline/src/search-stages.ts
+  M	packages/search-pipeline/test/search-indexer-pipeline.test.ts
+
 ## 0.51.2 (2026-11-25)
 
 ### 🧱 Updated Dependencies
