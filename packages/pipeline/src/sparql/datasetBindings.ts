@@ -26,6 +26,9 @@ export type DatasetBindings = VariableBindings[][];
  * {@link DATASET_BINDING_VARIABLES}. The single-valued properties share one
  * group; `datasetLanguage` and `datasetPublisherName` each form their own,
  * because a language and a publisher name say nothing about each other.
+ *
+ * A language that isn’t an absolute IRI, such as `nl`, is left out: the query
+ * has no base to resolve it against, so an endpoint might reject the query.
  */
 export function predefinedDatasetBindings(dataset: Dataset): DatasetBindings {
   const base: VariableBindings = { dataset: namedNode(dataset.iri.toString()) };
@@ -37,9 +40,9 @@ export function predefinedDatasetBindings(dataset: Dataset): DatasetBindings {
     base.datasetLicense = namedNode(dataset.license.toString());
   }
 
-  const languages = dataset.language.map((language) => ({
-    datasetLanguage: namedNode(language),
-  }));
+  const languages = dataset.language
+    .filter((language) => URL.canParse(language))
+    .map((language) => ({ datasetLanguage: namedNode(language) }));
   const publisherNames = Object.entries(dataset.publisher?.name ?? {}).map(
     ([language, name]) => ({
       datasetPublisherName:

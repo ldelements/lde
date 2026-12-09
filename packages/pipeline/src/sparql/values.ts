@@ -8,6 +8,7 @@ import {
   type QueryConstruct,
   type QuerySelect,
   type SolutionModifierGroup,
+  type TermBlank,
   type TermIri,
   type TermLiteral,
   type TermVariable,
@@ -21,10 +22,26 @@ import { assertSafeIri } from '@lde/dataset';
 
 const F = new AstFactory();
 const XSD_STRING = 'http://www.w3.org/2001/XMLSchema#string';
+// BCP 47 as SPARQL’s LANGTAG production allows it.
+const LANGUAGE_TAG = /^[a-zA-Z]+(-[a-zA-Z0-9]+)*$/;
 
-function termToAstTerm(node: NamedNode | Literal): TermIri | TermLiteral {
+/**
+ * @param checkIri Whether to reject an IRI with characters that are unsafe in
+ *   a query. Off for item bindings: those IRIs come from the endpoint itself,
+ *   so it accepts them, and one odd root must not fail a whole batch.
+ */
+function termToAstTerm(
+  node: NamedNode | Literal,
+  checkIri: boolean,
+): TermIri | TermLiteral {
   if (node.termType === 'Literal') {
-    if (node.language) return F.termLiteral(F.gen(), node.value, node.language);
+    if (node.language) {
+      // The generator writes the tag into the query unescaped.
+      if (!LANGUAGE_TAG.test(node.language)) {
+        throw new Error(`Invalid language tag: ${node.language}`);
+      }
+      return F.termLiteral(F.gen(), node.value, node.language);
+    }
     if (node.datatype.value === XSD_STRING) {
       return F.termLiteral(F.gen(), node.value);
     }
@@ -38,7 +55,7 @@ function termToAstTerm(node: NamedNode | Literal): TermIri | TermLiteral {
   }
 
   // The generator writes IRIs into the query unescaped.
-  assertSafeIri(node.value);
+  if (checkIri) assertSafeIri(node.value);
   return F.termNamed(F.gen(), node.value);
 }
 
@@ -163,14 +180,20 @@ function bindsAllVariables(
   return valuesPattern.variables.every((variable) => bound.has(variable.value));
 }
 
-function buildValuesPattern(bindings: VariableBindings[]): PatternValues {
+function buildValuesPattern(
+  bindings: VariableBindings[],
+  checkIri: boolean,
+): PatternValues {
   const variableNames = [...new Set(bindings.flatMap(Object.keys))];
 
   const variables = variableNames.map((name) => F.termVariable(name, F.gen()));
 
   const values: ValuePatternRow[] = bindings.map((row) =>
     Object.fromEntries(
-      Object.entries(row).map(([name, node]) => [name, termToAstTerm(node)]),
+      Object.entries(row).map(([name, node]) => [
+        name,
+        termToAstTerm(node, checkIri),
+      ]),
     ),
   );
 
@@ -195,7 +218,10 @@ export function injectValues(
 ): QueryConstruct {
   return {
     ...query,
-    where: injectIntoInnermost(query.where, buildValuesPattern(bindings)),
+    where: injectIntoInnermost(
+      query.where,
+      buildValuesPattern(bindings, false),
+    ),
   };
 }
 
@@ -316,16 +342,50 @@ function canBranch(
 /** One group needs no `UNION`; several each get their own branch. */
 function buildBranchPatterns(branches: VariableBindings[][]): Pattern[] {
   if (branches.length === 0) return [];
-  if (branches.length === 1) return [buildValuesPattern(branches[0])];
+  if (branches.length === 1) return [buildValuesPattern(branches[0], true)];
 
   return [
     F.patternUnion(
       branches.map((rows) =>
-        F.patternGroup([buildValuesPattern(rows)], F.gen()),
+        F.patternGroup([buildValuesPattern(rows, true)], F.gen()),
       ),
       F.gen(),
     ),
   ];
+}
+
+/** The labels of the blank nodes in an AST node. */
+function blankNodeLabels(node: unknown): string[] {
+  if (Array.isArray(node)) return node.flatMap(blankNodeLabels);
+  if (typeof node !== 'object' || node === null) return [];
+  if (F.isTermBlank(node)) return [(node as TermBlank).label];
+
+  return blankNodeLabels(Object.values(node));
+}
+
+/**
+ * Template triples that share a blank node label, grouped: every solution
+ * mints one blank node for the label, so those triples only describe the same
+ * node if one solution binds all their variables.
+ */
+function linkTemplateTriples(triples: readonly unknown[]): unknown[][] {
+  let units: { labels: Set<string>; triples: unknown[] }[] = [];
+  for (const triple of triples) {
+    const labels = new Set(blankNodeLabels(triple));
+    const linked = units.filter((unit) => overlaps(unit.labels, labels));
+    units = [
+      ...units.filter((unit) => !linked.includes(unit)),
+      {
+        labels: new Set([
+          ...labels,
+          ...linked.flatMap((unit) => [...unit.labels]),
+        ]),
+        triples: [...linked.flatMap((unit) => unit.triples), triple],
+      },
+    ];
+  }
+
+  return units.map((unit) => unit.triples);
 }
 
 /**
@@ -337,7 +397,10 @@ export interface DatasetBindingTargets {
   readonly variables: ReadonlySet<string>;
   /** Of those, the ones used outside the `CONSTRUCT` template. */
   readonly usedOutsideTemplate: ReadonlySet<string>;
-  /** The variables of each `CONSTRUCT` template triple. */
+  /**
+   * The variables of each `CONSTRUCT` template triple, taking triples that
+   * share a blank node as one.
+   */
   readonly templateTriples: readonly ReadonlySet<string>[];
 }
 
@@ -359,8 +422,8 @@ export function identifyDatasetBindings(
   const bindable = (variables: string[]) =>
     new Set(variables.filter((variable) => !assigned.has(variable)));
 
-  const templateTriples = (template?.triples ?? []).map((triple) =>
-    bindable(visibleVariables(triple)),
+  const templateTriples = linkTemplateTriples(template?.triples ?? []).map(
+    (triples) => bindable(visibleVariables(triples)),
   );
   const usedOutsideTemplate = bindable(
     visibleVariables(Object.values(clauses)),
@@ -412,9 +475,9 @@ export function injectDatasetBindings<Q extends QueryConstruct | QuerySelect>(
 
   const injected = [
     ...(singleRows.length > 0
-      ? [buildValuesPattern([Object.assign({}, ...singleRows)])]
+      ? [buildValuesPattern([Object.assign({}, ...singleRows)], true)]
       : []),
-    ...joined.map((rows) => buildValuesPattern(rows)),
+    ...joined.map((rows) => buildValuesPattern(rows, true)),
     ...buildBranchPatterns(branches),
   ];
 

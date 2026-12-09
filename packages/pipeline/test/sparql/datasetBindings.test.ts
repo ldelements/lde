@@ -86,6 +86,14 @@ describe('predefinedDatasetBindings', () => {
 
     expect(groups[2]).toEqual([{ datasetPublisherName: literal('Naam') }]);
   });
+
+  it('leaves out a language that is not an absolute IRI', () => {
+    const groups = predefinedDatasetBindings(
+      makeDataset({ language: ['nl', nld] }),
+    );
+
+    expect(groups[1]).toEqual([{ datasetLanguage: namedNode(nld) }]);
+  });
 });
 
 describe('datasetBindingsFor', () => {

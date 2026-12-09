@@ -364,10 +364,20 @@ describe('unsafe IRIs', () => {
   const unsafe = namedNode('urn:x> } ?s ?p ?o . VALUES ?z { <urn:y');
   const query = 'CONSTRUCT { ?s <urn:p> ?o } WHERE { ?s a ?c }';
 
-  it('rejects an unsafe IRI in an item binding', () => {
-    expect(() => injectValues(parseConstruct(query), [{ s: unsafe }])).toThrow(
-      'unsafe characters',
-    );
+  it('writes an item IRI as the endpoint returned it', () => {
+    const root = namedNode('http://example.org/obj|123');
+
+    expect(
+      generator.generate(injectValues(parseConstruct(query), [{ s: root }])),
+    ).toContain('<http://example.org/obj|123>');
+  });
+
+  it('rejects an unsafe language tag', () => {
+    expect(() =>
+      injectValues(parseConstruct(query), [
+        { s: literal('x', 'nl } ?s ?p ?o . VALUES ?z { 1') },
+      ]),
+    ).toThrow('language tag');
   });
 
   it('rejects an unsafe IRI in a dataset binding the query references', () => {
@@ -566,6 +576,16 @@ describe('injectDatasetBindings', () => {
         variables: [{ value: 'datasetLanguage' }],
       });
       expect(union.subType).toBe('union');
+    });
+
+    it('joins groups whose template triples share a blank node', () => {
+      const generated = inject(
+        'CONSTRUCT { ?s <urn:label> _:label . _:label <urn:l> ?datasetLanguage . _:label <urn:n> ?datasetPublisherName } WHERE { ?s a ?c }',
+      );
+
+      expect(generated).not.toContain('UNION');
+      expect(generated).toContain('<urn:lang:nl>');
+      expect(generated).toContain('"Naam"@nl');
     });
 
     it('joins only the groups that share a template triple', () => {
