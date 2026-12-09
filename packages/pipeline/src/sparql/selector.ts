@@ -314,10 +314,11 @@ export class SparqlItemSelector implements ItemSelector {
       });
       return page;
     } catch (error) {
+      const durationMs = Date.now() - start;
       policy.afterRequest({
         endpoint,
-        outcome: classifyOutcome(error),
-        durationMs: Date.now() - start,
+        outcome: classifyOutcome(error, durationMs),
+        durationMs,
         budget,
         error,
       });

@@ -3,6 +3,7 @@ import {
   SparqlConstructReader,
   LineBufferTransform,
   readQueryFile,
+  adaptiveTimeoutPolicy,
 } from '../../src/sparql/index.js';
 import { Dataset, Distribution } from '@lde/dataset';
 import {
@@ -494,6 +495,45 @@ describe('SparqlConstructReader', () => {
 
       expect(outcomes).toEqual(['overloaded']);
       expect(pauses).toEqual([]);
+    });
+
+    it('tries again after HTTP 502s that took long, tightening the endpoint’s timeout', async () => {
+      const fetcher = new SparqlEndpointFetcher();
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.spyOn(fetcher, 'fetchTriples')
+        .mockImplementationOnce(gatewayGaveUp)
+        .mockImplementationOnce(gatewayGaveUp)
+        .mockResolvedValueOnce([] as never);
+      const { limiter, pauses } = recordingLimiter();
+      const policy = adaptiveTimeoutPolicy({
+        defaultMs: 300_000,
+        tightenedMs: 10_000,
+        tightenAfterTimeouts: 2,
+      })();
+      const beforeRequest = vi.spyOn(policy, 'beforeRequest');
+
+      try {
+        await new SparqlConstructReader({ query, fetcher }).read(
+          dataset,
+          distribution,
+          { limiter, timeout: policy },
+        );
+      } finally {
+        vi.useRealTimers();
+      }
+
+      // Paused and retried like any 502.
+      expect(pauses).toHaveLength(2);
+      expect(fetcher.fetchTriples).toHaveBeenCalledTimes(3);
+      expect(
+        beforeRequest.mock.results.map(({ value }) => value.timeoutMs),
+      ).toEqual([300_000, 300_000, 10_000]);
+
+      async function gatewayGaveUp(): Promise<never> {
+        // The gateway gave up on its upstream after three minutes.
+        vi.setSystemTime(Date.now() + 180_000);
+        throw httpError(502);
+      }
     });
 
     it('fails on HTTP 400 at once, leaving the limit alone', async () => {

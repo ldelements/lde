@@ -384,10 +384,11 @@ export class SparqlConstructReader implements Reader {
       });
       return quads;
     } catch (error) {
+      const durationMs = Date.now() - start;
       policy.afterRequest({
         endpoint: endpointUrl,
-        outcome: classifyOutcome(error),
-        durationMs: Date.now() - start,
+        outcome: classifyOutcome(error, durationMs),
+        durationMs,
         budget,
         error,
       });

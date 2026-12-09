@@ -25,6 +25,18 @@ describe('isTransientError', () => {
 });
 
 describe('classifyOutcome', () => {
+  it('is a timeout for an HTTP 502 that the gateway waited long for', () => {
+    expect(classifyOutcome(httpError(502), 180_000)).toBe('timeout');
+  });
+
+  it('is an error for an HTTP 502 that came back quickly', () => {
+    expect(classifyOutcome(httpError(502), 200)).toBe('error');
+  });
+
+  it('is an error for an HTTP 502 of unknown duration', () => {
+    expect(classifyOutcome(httpError(502))).toBe('error');
+  });
+
   it('is a timeout when the cause is an abort', () => {
     const cause = Object.assign(new Error('aborted'), { name: 'AbortError' });
     expect(classifyOutcome(new Error('fetch failed', { cause }))).toBe(
