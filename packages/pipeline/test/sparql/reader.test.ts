@@ -119,6 +119,35 @@ describe('SparqlConstructReader', () => {
       );
     });
 
+    it('scopes the graph named in the access URL with FROM, not the URL', async () => {
+      const fetcher = new SparqlEndpointFetcher();
+      const querySpy = vi.spyOn(fetcher, 'fetchTriples');
+
+      const reader = new SparqlConstructReader({
+        query: `CONSTRUCT { ?s ?p ?o } WHERE { ?s ?p ?o } LIMIT 1`,
+        fetcher,
+      });
+
+      const distribution = new Distribution(
+        new URL(
+          `http://localhost:${port}/sparql?default-graph-uri=http://foo.org/id/graph/foo`,
+        ),
+        undefined,
+        [new URL('https://www.w3.org/TR/sparql11-protocol/')],
+      );
+      const dataset = new Dataset({
+        iri: new URL('http://foo.org/id/dataset/foo'),
+        distributions: [distribution],
+      });
+
+      await reader.read(dataset, distribution);
+
+      expect(querySpy).toHaveBeenCalledWith(
+        `http://localhost:${port}/sparql`,
+        expect.stringContaining('FROM <http://foo.org/id/graph/foo>'),
+      );
+    });
+
     it('binds ?dataset to the dataset IRI via a VALUES clause', async () => {
       const fetcher = new SparqlEndpointFetcher();
       const querySpy = vi.spyOn(fetcher, 'fetchTriples');

@@ -80,6 +80,31 @@ describe('SparqlItemSelector', () => {
     expect(rows[1].uri.value).toBe('http://example.com/2');
   });
 
+  it('scopes the graph named in the access URL with FROM, not the URL', async () => {
+    const { fetcher, queries } = pagedFetcher([[]]);
+    const selector = new SparqlItemSelector({
+      query,
+      fetcher: fetcher as never,
+    });
+    const scoped = new Distribution(
+      new URL(
+        'http://example.com/sparql?default-graph-uri=http://example.com/graph',
+      ),
+      undefined,
+      [new URL('https://www.w3.org/TR/sparql11-protocol/')],
+    );
+
+    for await (const _ of selector.select(scoped, 10)) {
+      // Drain.
+    }
+
+    expect(fetcher.fetchBindings).toHaveBeenCalledWith(
+      'http://example.com/sparql',
+      expect.any(String),
+    );
+    expect(queries[0]).toContain('FROM <http://example.com/graph>');
+  });
+
   it('paginates with correct OFFSET increments', async () => {
     const { fetcher, queries } = pagedFetcher([
       [

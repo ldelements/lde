@@ -99,6 +99,20 @@ The default, `['endpoint', 'dump']`, suits endpoints that are present but unreli
 
 `SparqlDistributionResolver` accepts a `timeout` option (default: 5000 ms) that bounds each probe request.
 
+#### Profiles
+
+When the data must conform to a profile, such as an application profile, pass it as `profiles` to both resolvers. A publisher who offers the same data in several data models declares the profile of each distribution with `dct:conformsTo`; the resolvers then use only the distributions that declare one of `profiles`, as source and as fallback, so a dataset is never read from another data model when its declared distribution fails. When no distribution declares one of them, every distribution is used, as without the option. See `Dataset.distributionsConformingTo()`.
+
+```typescript
+const profiles = [new URL('https://example.org/my-profile/')];
+const resolver = new ImportResolver(
+  new SparqlDistributionResolver({ profiles }),
+  { importer, server, sources: ['dump', 'endpoint'], profiles },
+);
+```
+
+The rule applies across source kinds: with `['dump', 'endpoint']`, a SPARQL distribution that declares the profile is used rather than a dump that does not. For a SPARQL distribution, the [`default-graph-uri`](https://www.w3.org/TR/sparql11-protocol/#dataset) parameter of its access URL names the graph that holds the data; it becomes the distribution’s `namedGraph`, which queries scope with `FROM`.
+
 For custom resolution, implement the `DistributionResolver` interface. It works in two phases, so the pipeline can [skip an unchanged dataset](../guide/skip-unchanged-datasets) before paying any import cost: `probe(dataset)` probes every distribution and picks the source-to-be without importing; `resolve(probed)` turns that source into a usable SPARQL endpoint, importing a data dump only when the source is one. Two optional methods complete the contract: `resolveFallback(probed)` re-resolves to an imported dump after a probed endpoint fails stages at runtime (the reactive fallback – a resolver without it keeps the endpoint-sourced partial output), and `cleanup()`, called after each dataset, e.g. to stop a local server.
 
 ### Failure isolation

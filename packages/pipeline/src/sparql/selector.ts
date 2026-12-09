@@ -202,7 +202,9 @@ export class SparqlItemSelector implements ItemSelector {
       this.queryLimit ??
       this.pageSize ??
       this.defaultPageSize(batchSize, options?.source);
-    const endpoint = distribution.accessUrl!;
+    // The query scopes the graph itself (withDefaultGraph below), so the
+    // endpoint must not carry it as a protocol parameter.
+    const endpoint = distribution.queryUrl;
     // Per call, so concurrent selections over different datasets cannot see
     // each other's graph scope or page window.
     let query = structuredClone(this.parsed);

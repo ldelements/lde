@@ -118,4 +118,41 @@ describe('SparqlDistributionResolver', () => {
 
     expect(dataset.distributions.length).toBe(originalLength);
   });
+
+  it('chooses the endpoint whose graph declares one of the profiles', async () => {
+    vi.mocked(fetch).mockImplementation(
+      async () =>
+        new Response('{"results": {"bindings": []}}', {
+          status: 200,
+          headers: { 'Content-Type': 'application/sparql-results+json' },
+        }),
+    );
+    const sparqlProtocol = new URL('https://www.w3.org/TR/sparql11-protocol/');
+    const profile = new URL('https://example.org/profile/');
+    const graphEndpoint = (graph: string, conformsTo: URL) =>
+      new Distribution(
+        new URL(
+          `http://example.org/sparql?default-graph-uri=http://example.org/graph/${graph}`,
+        ),
+        undefined,
+        [sparqlProtocol, conformsTo],
+      );
+    const other = graphEndpoint(
+      'other',
+      new URL('https://example.org/other-profile/'),
+    );
+    const declared = graphEndpoint('profile', profile);
+    const dataset = new Dataset({
+      iri: new URL('http://example.org/dataset'),
+      distributions: [other, declared],
+    });
+
+    const result = await resolve(
+      new SparqlDistributionResolver({ profiles: [profile] }),
+      dataset,
+    );
+
+    expect((result as ResolvedDistribution).distribution).toBe(declared);
+    expect((result as ResolvedDistribution).probeResults).toHaveLength(2);
+  });
 });
