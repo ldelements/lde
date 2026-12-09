@@ -42,6 +42,7 @@ const packageGroups: Record<string, string[]> = {
     'distribution-downloader',
     'distribution-health',
     'distribution-probe',
+    'iiif-change-discovery-client',
     'iiif-image',
     'iiif-validator',
     'resolver',

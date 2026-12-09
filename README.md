@@ -111,6 +111,10 @@ await pipeline.run();
   <td>Probe distributions for availability and metadata</td>
 </tr>
 <tr>
+  <td><a href="packages/iiif-change-discovery-client">@lde/iiif-change-discovery-client</a><br><a href="https://www.npmjs.com/package/@lde/iiif-change-discovery-client"><img src="https://img.shields.io/npm/v/@lde/iiif-change-discovery-client" alt="npm"></a></td>
+  <td>Harvest a IIIF Change Discovery stream incrementally, in bounded memory</td>
+</tr>
+<tr>
   <td><a href="packages/iiif-image">@lde/iiif-image</a><br><a href="https://www.npmjs.com/package/@lde/iiif-image"><img src="https://img.shields.io/npm/v/@lde/iiif-image" alt="npm"></a></td>
   <td>Find a IIIF manifest’s painted images and read their image services’ dimensions, limits and sizes</td>
 </tr>
