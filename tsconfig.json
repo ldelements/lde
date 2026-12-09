@@ -118,6 +118,9 @@
     },
     {
       "path": "./packages/date-normalization"
+    },
+    {
+      "path": "./packages/iiif-change-discovery-client"
     }
   ],
   "compilerOptions": {
