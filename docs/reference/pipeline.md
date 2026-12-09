@@ -380,7 +380,7 @@ A multi-valued variable takes each of its values:
 - Used only in the `CONSTRUCT` template, each value produces its own triple, independently of other multi-valued variables. To get every combination of two of them, use both in one template triple.
 - Used anywhere else, such as in a pattern, `FILTER` or `BIND`, the query runs for every combination of its values with those of other multi-valued variables it references.
 
-Either way, the query's other triples repeat once per value. Enable [`deduplicate`](#reader) if that matters. In a selector, a multi-valued variable repeats the selected items, so use `SELECT DISTINCT`.
+Either way, the query's other triples repeat once per value. To avoid that, give the dataset-level triples a reader of their own, so the query for the items references no multi-valued variable. Otherwise, enable [`deduplicate`](#reader) if the repeats matter. In a selector, a multi-valued variable repeats the selected items, so use `SELECT DISTINCT`.
 
 For a value this library can't know implement `DatasetBindingsProvider` and pass it to `Stage`:
 

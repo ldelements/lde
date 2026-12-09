@@ -182,10 +182,14 @@ const stages = await shaclSampleStages({
   validator,
   excludeResources: (targetClass) =>
     targetClass.value === `${SCHEMA}Organization`
-      ? `MINUS { ?dataset a <${SCHEMA}Dataset> ; <${SCHEMA}publisher> ?s . }`
+      ? `MINUS { ?selfDescription a <${SCHEMA}Dataset> ; <${SCHEMA}publisher> ?s . }`
       : '',
 });
 ```
+
+Don’t name that variable `?dataset`: the pipeline binds it to the dataset’s
+registry IRI (see [dataset bindings](./pipeline#dataset-bindings)), so the
+`MINUS` would only match a dump that describes itself under that same IRI.
 
 Anchoring the exclusion to the dataset node (rather than to the predicate
 alone) keeps genuine content resources in the sample: an `Organization`
