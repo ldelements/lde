@@ -1,3 +1,9 @@
+## 0.52.1 (2026-12-09)
+
+### 🩹 Fixes
+
+- **pipeline:** count an HTTP 502 that took 30 s or more as a timeout ([#1153](https://github.com/ldelements/lde/pull/1153))
+
 ## 0.52.0 (2026-12-08)
 
 ### 🚀 Features

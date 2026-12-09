@@ -1,3 +1,9 @@
+## 0.60.1 (2026-12-09)
+
+### 🧱 Updated Dependencies
+
+- Updated @lde/search-typesense to 0.69.1
+
 ## 0.60.0 (2026-12-08)
 
 ### 🧱 Updated Dependencies
