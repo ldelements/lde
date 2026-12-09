@@ -38,11 +38,27 @@ A live SPARQL endpoint exposes neither signal, so endpoint-backed datasets are a
 
 The downloader reuses the same modification date as its change signal: a cached dump file at least as new as that date is not downloaded again. The skip layer and the download layer agree by construction, so there is no separate cache state to store or invalidate.
 
-A dataset that **failed** but whose source is unchanged is recorded as `'failed'` and skipped on later runs, so a deterministically failing import is not retried every run.
+A dataset that **failed** but whose source is unchanged is recorded as `'failed'` and skipped on later runs, so a deterministically failing import is not retried every run. With a writer that discards on abort (see below) a failed dataset is retried on every run instead: a build from zero rolls it back, so the destination lacks it.
+
+## When a record is written
+
+A dataset’s record is written when the dataset is done, so a run that stops
+halfway keeps what it finished. The exception is a writer whose `abort`
+discards everything the run wrote (`RunWriter.discardsOnAbort`), such as a
+Blue/green search rebuild: its records are written once the run has committed.
+Otherwise an aborted run would leave records for datasets the destination
+never received, and the next run would skip them.
 
 ## Rotate the pipeline version when output changes
 
 `pipelineVersion` is yours and opaque to LDE: rotate it only on releases that change the pipeline’s output. After a rotation, every dataset reprocesses on the next run. The option is required when a `provenanceStore` is configured – a skip-enabled pipeline without a version would silently freeze its output.
+
+## Skip with a Blue/green search rebuild
+
+A [Blue/green rebuild](../reference/search-typesense#skipping-unchanged-datasets)
+builds a fresh collection every run, so with skipping enabled it starts from a
+copy of the live one. The search indexer needs only `PROVENANCE_FILE` and
+`PIPELINE_VERSION` beside `REBUILD_MODE=blue-green`.
 
 ## Use a triplestore-backed store
 

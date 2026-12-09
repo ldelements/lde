@@ -517,6 +517,30 @@ describe('searchIndexWriter', () => {
     }
   });
 
+  it('discards on abort when one of its collections does', async () => {
+    const keeping = makeFleet();
+    expect((await openRun(keeping)).discardsOnAbort).toBe(false);
+
+    // One collection dropped on abort, as a Blue/green rebuild’s is.
+    const discarding = makeFleet();
+    const run = await searchIndexWriter({
+      schema,
+      writerFor: (searchType) => {
+        const writer = discarding.writerFor(searchType);
+        return searchType.class === PERSON
+          ? {
+              openRun: async (context) => ({
+                ...(await writer.openRun(context)),
+                discardsOnAbort: true,
+              }),
+            }
+          : writer;
+      },
+    }).openRun(makeRunContext());
+
+    expect(run.discardsOnAbort).toBe(true);
+  });
+
   it('tolerates engine writers without flush and reset', async () => {
     const written: SearchDocument[] = [];
     const minimalEngine: Writer<SearchDocument> = {

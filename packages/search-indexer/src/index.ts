@@ -14,6 +14,7 @@ export type { SearchIndexerExtensions } from './indexer.js';
 export {
   datasetSelectorFrom,
   distributionResolverFrom,
+  pipelineVersionFrom,
   writerFactoryFrom,
 } from './composition.js';
 export { configFromEnvironment } from './config.js';

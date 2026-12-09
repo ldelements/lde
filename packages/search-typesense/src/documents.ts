@@ -4,6 +4,7 @@
 // dataset, or several reference it – so a writer states *what* should go and
 // never *how* it is stored.
 
+import type { Readable } from 'node:stream';
 import type { Client, CollectionCreateSchema } from 'typesense';
 import type { CollectionFieldSchema } from 'typesense/lib/Typesense/Collection.js';
 import type { Dataset } from '@lde/dataset';
@@ -108,7 +109,7 @@ export interface RunDocuments<TDocument extends { id: string }> {
    * a dataset succeeds. A document another dataset still references survives,
    * having lost only this one’s membership.
    */
-  dropUnwritten(dataset: Dataset): Promise<void>;
+  dropUnwritten(dataset: Pick<Dataset, 'iri'>): Promise<void>;
   /**
    * Drop only what this run wrote for the dataset, keeping its earlier
    * documents – the pipeline’s dump-fallback discard.
@@ -323,6 +324,86 @@ export function assertBookkeepingPresent(
   );
 }
 
+/**
+ * Copy every document of one collection into another of the same shape,
+ * bookkeeping columns included – so the copy answers every sweep exactly as
+ * the original would: which dataset a document came from, and which run last
+ * wrote it, are what the original recorded, not this copy.
+ *
+ * Streams Typesense’s JSONL export into imports of `batchSize` documents, so
+ * memory is one batch whatever the collection holds. The lines travel as they
+ * were exported rather than parsed, which also keeps an `int64` beyond
+ * JavaScript’s safe integers intact. Throws on the first document the
+ * destination refuses, and when fewer documents arrived than the source
+ * holds: a copy missing documents would pass for the original.
+ */
+export async function copyDocuments(
+  client: Client,
+  from: string,
+  to: string,
+  batchSize: number,
+): Promise<void> {
+  const lines = new Batch<string>(batchSize);
+  const land = async () => {
+    const batch = lines.take();
+    if (batch.length === 0) {
+      return;
+    }
+    const results = await client
+      .collections(to)
+      .documents()
+      .import(batch.join('\n'), { action: 'create' });
+    const refused = results
+      .split('\n')
+      .map((result) => JSON.parse(result) as ImportResult)
+      .find((result) => !result.success);
+    if (refused !== undefined && !refused.success) {
+      throw new Error(
+        `Copying “${from}” into “${to}” failed: ${refused.error} (HTTP ${refused.code})`,
+      );
+    }
+  };
+  const exported = await client.collections(from).documents().exportStream();
+  try {
+    for await (const line of linesOf(exported)) {
+      if (line !== '') {
+        lines.push(line);
+        if (lines.full()) {
+          await land();
+        }
+      }
+    }
+    await land();
+  } finally {
+    // A copy that failed midway must not leave the export being served.
+    exported.destroy();
+  }
+  // An export cut short ends like a complete one, so count what arrived.
+  const [source, copy] = await Promise.all(
+    [from, to].map((collection) => client.collections(collection).retrieve()),
+  );
+  if (copy.num_documents !== source.num_documents) {
+    throw new Error(
+      `Copying “${from}” into “${to}” failed: ${copy.num_documents} of ${source.num_documents} documents arrived`,
+    );
+  }
+}
+
+/**
+ * The lines of a UTF-8 stream, split on `\n` alone. `node:readline` also
+ * splits on U+2028 and U+2029, which Typesense exports unescaped inside a JSON
+ * string, and would cut such a document in two.
+ */
+async function* linesOf(stream: Readable): AsyncGenerator<string> {
+  let unfinished = '';
+  for await (const chunk of stream.setEncoding('utf8')) {
+    const lines = (unfinished + chunk).split('\n');
+    unfinished = lines.pop() as string;
+    yield* lines;
+  }
+  yield unfinished;
+}
+
 /** The dataset column a single-dataset collection carries: the type’s declared
  *  dataset field, or the private `source` when it declares none. */
 function provenanceFieldOf(searchType: SearchType): string {
@@ -358,7 +439,7 @@ function ownedDocuments<TDocument extends { id: string }>(
   const buffer = new Batch<Record<string, unknown>>(batchSize);
   const writes = new WriteTally();
   const run = escapeFilterValue(runId);
-  const of = (dataset: Dataset) =>
+  const of = (dataset: Pick<Dataset, 'iri'>) =>
     `${field}:=${escapeFilterValue(dataset.iri.toString())}`;
 
   const land = async () => {

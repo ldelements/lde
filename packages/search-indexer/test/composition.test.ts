@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import {
   CombinedSelector,
   DirectorySelector,
@@ -11,13 +12,18 @@ import {
   searchStages,
   selectByClass,
 } from '@lde/search-pipeline';
-import { BlueGreenRebuild, InPlaceRebuild } from '@lde/search-typesense';
+import {
+  BlueGreenRebuild,
+  collectionDefinitionHash,
+  InPlaceRebuild,
+} from '@lde/search-typesense';
 import { Client } from 'typesense';
 import type { CollectionCreateSchema } from 'typesense/lib/Typesense/Collections.js';
 import { describe, expect, it } from 'vitest';
 import {
   datasetSelectorFrom,
   distributionResolverFrom,
+  pipelineVersionFrom,
   writerFactoryFrom,
 } from '../src/composition.js';
 import { configFromEnvironment } from '../src/config.js';
@@ -156,6 +162,71 @@ describe('datasetSelectorFrom', () => {
       }),
     );
     expect(selector).toBeInstanceOf(CombinedSelector);
+  });
+});
+
+describe('pipelineVersionFrom', () => {
+  const provenance = {
+    PROVENANCE_FILE: '/state/provenance.json',
+    PIPELINE_VERSION: '2026-07-24',
+  };
+  const blueGreen = { ...minimal, ...provenance, REBUILD_MODE: 'blue-green' };
+
+  it('is undefined without provenance', () => {
+    expect(
+      pipelineVersionFrom(
+        configFromEnvironment({ ...minimal, REBUILD_MODE: 'blue-green' }),
+        schema,
+      ),
+    ).toBeUndefined();
+  });
+
+  it('is the configured version for an in-place rebuild', () => {
+    expect(
+      pipelineVersionFrom(
+        configFromEnvironment({ ...minimal, ...provenance }),
+        schema,
+      ),
+    ).toBe('2026-07-24');
+  });
+
+  it('extends the version with the collection definitions for a blue-green rebuild', () => {
+    const version = pipelineVersionFrom(
+      configFromEnvironment(blueGreen),
+      schema,
+    );
+    expect(version).toMatch(/^2026-07-24\+collections=[0-9a-f]{64}$/);
+    // Stable: the same schema and configuration key the same skips.
+    expect(pipelineVersionFrom(configFromEnvironment(blueGreen), schema)).toBe(
+      version,
+    );
+  });
+
+  it('changes with a collection’s definition, so every dataset is reprocessed', () => {
+    const version = pipelineVersionFrom(
+      configFromEnvironment(blueGreen),
+      schema,
+    );
+
+    // A field added to the schema.
+    expect(
+      pipelineVersionFrom(configFromEnvironment(blueGreen), untaggedSchema),
+    ).not.toBe(version);
+    // The same schema, in collections of another name.
+    expect(
+      pipelineVersionFrom(
+        configFromEnvironment({ ...blueGreen, COLLECTION_PREFIX: 'staging_' }),
+        schema,
+      ),
+    ).not.toBe(version);
+  });
+
+  it('keys the skips by the hash the writer records on its collections', () => {
+    expect(pipelineVersionFrom(configFromEnvironment(blueGreen), schema)).toBe(
+      `2026-07-24+collections=${createHash('sha256')
+        .update(collectionDefinitionHash(datasetType, { schema }))
+        .digest('hex')}`,
+    );
   });
 });
 

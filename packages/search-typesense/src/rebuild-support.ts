@@ -1,5 +1,6 @@
+import { createHash } from 'node:crypto';
 import type { Dataset } from '@lde/dataset';
-import type { DatasetOutcome, RunContext } from '@lde/pipeline';
+import type { DatasetOutcome, RunContext, RunWriter } from '@lde/pipeline';
 import type { SearchType } from '@lde/search';
 import { joinGraph, referenceFields } from '@lde/search/adapter';
 import {
@@ -7,7 +8,7 @@ import {
   type CollectionDefinitionOptions,
 } from './collection-definition.js';
 import { deriveCollectionName } from './collection-name.js';
-import type { RunDocuments } from './documents.js';
+import { withBookkeeping, type RunDocuments } from './documents.js';
 import { DEFAULT_LOCK_TTL_MS } from './lock.js';
 
 /** Documents imported per Typesense request unless a writer is told otherwise. */
@@ -19,7 +20,7 @@ const DEFAULT_MAX_REJECTED_SHARE = 0.5;
 
 /**
  * The tuning knobs both rebuild writers share, on top of the collection-definition
- * options. Each writer may add its own (In-place adds `maxSweepableSources`).
+ * options.
  */
 export interface RebuildOptions extends CollectionDefinitionOptions {
   /** Documents imported per Typesense request (default 1000). */
@@ -37,6 +38,16 @@ export interface RebuildOptions extends CollectionDefinitionOptions {
    * a dataset on its first rejection.
    */
   readonly maxRejectedShare?: number;
+  /**
+   * Most distinct datasets the membership sweep may enumerate before it throws
+   * rather than risk missing departed ones (default 10 000). The sweep needs
+   * the complete set to spot which datasets left, so a truncated facet would
+   * silently miss deletions. Raise it (up to the engine’s `max_facet_values`
+   * limit) before an index approaches it, so the ceiling is a tunable guard
+   * rather than a hard wall. An In-place rebuild sweeps on every commit, a
+   * Blue/green one when it started from a copy of the live collection.
+   */
+  readonly maxSweepableSources?: number;
 }
 
 /** The shared options resolved to concrete values plus the residual
@@ -45,6 +56,7 @@ export interface ResolvedRebuildOptions {
   readonly batchSize: number;
   readonly lockTtlMs: number;
   readonly maxRejectedShare: number;
+  readonly maxSweepableSources: number | undefined;
   /** The collection-definition options with `collectionNameFor` resolved to a
    *  total function – the one place the naming convention lives, so the
    *  collection a writer talks to, the definition it creates and the peer
@@ -76,6 +88,7 @@ export function resolveRebuildOptions(
     batchSize = DEFAULT_BATCH_SIZE,
     lockTtlMs = DEFAULT_LOCK_TTL_MS,
     maxRejectedShare = DEFAULT_MAX_REJECTED_SHARE,
+    maxSweepableSources,
     ...definitionOptions
   } = options;
   if (!(maxRejectedShare >= 0 && maxRejectedShare <= 1)) {
@@ -92,6 +105,7 @@ export function resolveRebuildOptions(
     batchSize,
     lockTtlMs,
     maxRejectedShare,
+    maxSweepableSources,
     definitionOptions: {
       ...definitionOptions,
       collectionNameFor:
@@ -101,6 +115,100 @@ export function resolveRebuildOptions(
   assertDistinctJoinTargetNames(searchType, resolved.definitionOptions);
   buildCollectionDefinition(searchType, resolved.definitionOptions);
   return resolved;
+}
+
+/**
+ * A hash of the collection a rebuild writer creates for the type: its
+ * definition ({@link buildCollectionDefinition}) plus the writer’s bookkeeping
+ * fields. Two collections with the same hash hold documents of the same shape,
+ * so one can be filled from the other.
+ *
+ * A Blue/green rebuild stamps it on every collection it creates, and starts a
+ * skip-unchanged run from a copy of the live collection only when the live
+ * one carries the current hash. Make it part of the pipeline version such a
+ * run keys its skips by, so a changed definition – which starts the run from
+ * an empty collection – also reprocesses every dataset. `@lde/search-indexer`
+ * does.
+ *
+ * Pass the options the writer is given.
+ */
+export function collectionDefinitionHash(
+  searchType: SearchType,
+  options: CollectionDefinitionOptions = {},
+): string {
+  return createHash('sha256')
+    .update(
+      JSON.stringify(
+        withBookkeeping(
+          buildCollectionDefinition(searchType, options),
+          searchType,
+        ),
+      ),
+    )
+    .digest('hex');
+}
+
+/**
+ * The per-dataset half of a run on a collection that holds earlier runs’
+ * documents – the live collection of an In-place rebuild, or the copy of it a
+ * Blue/green rebuild starts a skip-unchanged run from:
+ *
+ * - a **successful dataset flush** drops what the dataset had and this run did
+ *   not rewrite. A failed dataset is not swept – its output is incomplete, and
+ *   sweeping against it would delete documents the run never got to rewrite –
+ *   so its earlier documents stay for the next successful run to reconcile. A
+ *   dataset that left too much out ({@link settleDataset}) fails here, unswept
+ *   like any other failed dataset;
+ * - **reset** (the pipeline’s dump-fallback discard) drops only *this run’s*
+ *   writes for the dataset, so the dump re-run rebuilds it cleanly while the
+ *   dataset’s earlier documents are left for the success sweep. What the
+ *   attempt left out is no longer the dataset’s to answer for.
+ *
+ * @param awaitingSweep Pass a map to put the success sweep off: a dataset
+ *   whose **last** flush succeeded is kept in it, by IRI, instead of being
+ *   swept there and then, and a later failed flush or a reset takes it out
+ *   again. The caller sweeps what is left ({@link RunDocuments.dropUnwritten})
+ *   before it finishes the run. For a collection that is not live yet and
+ *   goes live together with others: one of those can still fail a dataset
+ *   this one has already flushed as successful.
+ */
+export function sweepingDatasetWriter<TDocument extends { id: string }>(
+  documents: RunDocuments<TDocument>,
+  context: RunContext,
+  searchType: SearchType,
+  maxRejectedShare: number,
+  awaitingSweep?: Map<string, Dataset['iri']>,
+): Required<Pick<RunWriter<TDocument>, 'write' | 'flush' | 'reset'>> {
+  return {
+    write: async (dataset: Dataset, items: AsyncIterable<TDocument>) =>
+      documents.add(dataset, items),
+
+    flush: async (dataset: Dataset, outcome: DatasetOutcome) => {
+      awaitingSweep?.delete(dataset.iri.toString());
+      await settleDataset(
+        documents,
+        dataset,
+        outcome,
+        context,
+        searchType,
+        maxRejectedShare,
+      );
+      if (outcome !== 'success') {
+        return;
+      }
+      if (awaitingSweep === undefined) {
+        await documents.dropUnwritten(dataset);
+      } else {
+        awaitingSweep.set(dataset.iri.toString(), dataset.iri);
+      }
+    },
+
+    reset: async (dataset: Dataset) => {
+      awaitingSweep?.delete(dataset.iri.toString());
+      await documents.settle(dataset);
+      await documents.dropWrittenThisRun(dataset);
+    },
+  };
 }
 
 /**

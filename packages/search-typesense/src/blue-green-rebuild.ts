@@ -11,12 +11,15 @@ import { buildCollectionDefinition } from './collection-definition.js';
 import { httpStatus, openLockedRun } from './lock.js';
 import {
   assertWritableType,
+  copyDocuments,
   openDocuments,
   withBookkeeping,
 } from './documents.js';
 import {
+  collectionDefinitionHash,
   resolveRebuildOptions,
   settleDataset,
+  sweepingDatasetWriter,
   type RebuildOptions,
   type ResolvedRebuildOptions,
 } from './rebuild-support.js';
@@ -56,6 +59,25 @@ export type BlueGreenRebuildOptions = RebuildOptions;
  * - `abort` drops the half-built collection and releases the lock; the live
  *   index is untouched.
  *
+ * A run that skips unchanged datasets ({@link RunContext.provenance} is set)
+ * cannot start from zero: a skipped dataset would be missing after the swap.
+ * It starts from a **copy of the live collection** instead, and treats the
+ * copy as an In-place rebuild treats its collection
+ * ({@link sweepingDatasetWriter}): a skipped dataset keeps its documents, a
+ * successful dataset is swept of what the run did not rewrite, a failed one
+ * keeps its earlier documents, and `commit` drops the datasets that left the
+ * selection before it swaps. Unlike In-place, the successful datasets are
+ * swept at `commit` too, not at their flush: a dataset can still fail in a
+ * collection this one joins to, and is then flushed here again as failed.
+ * `abort` drops the copy like any fresh collection.
+ *
+ * The copy is only taken when the live collection has the definition this run
+ * would create ({@link collectionDefinitionHash}, kept in the collection’s
+ * metadata). Otherwise – a changed schema, or no live collection yet – the run
+ * builds from zero as above, and **every dataset has to be reprocessed**: make
+ * the hash part of the pipeline version the skips are keyed by, as
+ * `@lde/search-indexer` does.
+ *
  * The caller passes at most the logical index `name` – omitted, it is derived
  * from the {@link SearchType} ({@link deriveCollectionName}), the same
  * convention the engine reads by; the versioned collection name and the alias
@@ -74,6 +96,7 @@ export class BlueGreenRebuild<
    */
   public readonly collectionName: string;
   private readonly resolved: ResolvedRebuildOptions;
+  private readonly definitionHash: string;
 
   constructor(
     private readonly client: Client,
@@ -86,12 +109,31 @@ export class BlueGreenRebuild<
     this.resolved = resolveRebuildOptions(searchType, options);
     this.collectionName =
       this.resolved.definitionOptions.collectionNameFor(searchType);
+    this.definitionHash = collectionDefinitionHash(
+      searchType,
+      this.resolved.definitionOptions,
+    );
   }
 
   async openRun(context: RunContext): Promise<RunWriter<TDocument>> {
-    const { batchSize, lockTtlMs, maxRejectedShare, definitionOptions } =
-      this.resolved;
+    const {
+      batchSize,
+      lockTtlMs,
+      maxRejectedShare,
+      maxSweepableSources,
+      definitionOptions,
+    } = this.resolved;
     const name = this.collectionName;
+    const skipsUnchanged = context.provenance !== undefined;
+    if (skipsUnchanged) {
+      // A copy of the live collection is swept by membership at commit, which
+      // enumerates the indexed datasets by faceting the column they are
+      // recorded in – so a declared one has to be facetable, as In-place asks.
+      assertWritableType(this.searchType, {
+        requireFacetable: true,
+        schema: definitionOptions.schema,
+      });
+    }
 
     return openLockedRun(this.client, name, lockTtlMs, async (lock) => {
       // Create the fresh (blue) collection up front, so a failure surfaces
@@ -111,13 +153,33 @@ export class BlueGreenRebuild<
         `${definitionOptions.collectionNameFor(searchType)}_${version}`;
       const collection = versioned(this.searchType);
       const previous = await this.aliasTarget(name);
+      // A run that skips unchanged datasets starts from what the live
+      // collection holds, when that has the shape this run creates. Asked
+      // before anything is created, so a failed read leaves nothing behind.
+      const copied =
+        skipsUnchanged &&
+        previous !== undefined &&
+        (await this.definitionHashOf(previous)) === this.definitionHash;
       const definition = buildCollectionDefinition(this.searchType, {
         ...definitionOptions,
         collectionNameFor: versioned,
       });
-      await this.client
-        .collections()
-        .create(withBookkeeping(definition, this.searchType));
+      await this.client.collections().create({
+        ...withBookkeeping(definition, this.searchType),
+        metadata: { [DEFINITION_HASH]: this.definitionHash },
+      });
+
+      if (copied) {
+        try {
+          await copyDocuments(this.client, previous, collection, batchSize);
+        } catch (error) {
+          // The failed copy is what the caller must see, not a failed drop.
+          await Promise.allSettled([
+            this.client.collections(collection).delete(),
+          ]);
+          throw error;
+        }
+      }
 
       const documents = openDocuments<TDocument>(this.client, collection, {
         searchType: this.searchType,
@@ -125,6 +187,7 @@ export class BlueGreenRebuild<
         startedAt: context.startedAt,
         batchSize,
         schema: definitionOptions.schema,
+        maxSweepableSources,
       });
 
       // Roll a dataset back out of the not-yet-live collection (a failed
@@ -134,7 +197,17 @@ export class BlueGreenRebuild<
       const rollback = async (dataset: Dataset): Promise<void> =>
         documents.dropAll(dataset);
 
+      // On a copy, the datasets to sweep of what this run did not rewrite.
+      // Swept at commit rather than at their flush: a collection this one
+      // goes live with can still fail a dataset flushed here as successful,
+      // and its earlier documents have to be there to keep by then.
+      const awaitingSweep = new Map<string, Dataset['iri']>();
+
       return {
+        // Whatever this run wrote is dropped when it aborts, so a dataset’s
+        // processing record must not outlive an aborted run.
+        discardsOnAbort: true,
+
         write: async (dataset: Dataset, items: AsyncIterable<TDocument>) =>
           documents.add(dataset, items),
 
@@ -167,8 +240,28 @@ export class BlueGreenRebuild<
           await rollback(dataset);
         },
 
+        // On a copy of the live collection a dataset is finalized as In-place
+        // finalizes it, in place of the rollbacks above.
+        ...(copied
+          ? sweepingDatasetWriter(
+              documents,
+              context,
+              this.searchType,
+              maxRejectedShare,
+              awaitingSweep,
+            )
+          : {}),
+
         commit: async () => {
           await documents.flush();
+          if (copied) {
+            // The copy is not live, so sweeping it needs no lock.
+            for (const iri of awaitingSweep.values()) {
+              await documents.dropUnwritten({ iri });
+            }
+            // The copy still holds the datasets that left the selection.
+            await documents.dropUnselected(context.selectedSources());
+          }
           // A run that lost its lock must not swap the alias back to older
           // data than the run that took the lock over.
           await lock.assertHeld();
@@ -216,6 +309,18 @@ export class BlueGreenRebuild<
     });
   }
 
+  /** The definition hash a collection was created with, or `undefined` for
+   *  one that carries none. */
+  private async definitionHashOf(
+    collection: string,
+  ): Promise<string | undefined> {
+    const { metadata } = (await this.client
+      .collections(collection)
+      .retrieve()) as { metadata?: Record<string, unknown> };
+    const hash = metadata?.[DEFINITION_HASH];
+    return typeof hash === 'string' ? hash : undefined;
+  }
+
   /** The collection an alias currently points at, or `undefined` if unset. */
   private async aliasTarget(alias: string): Promise<string | undefined> {
     try {
@@ -229,3 +334,7 @@ export class BlueGreenRebuild<
     }
   }
 }
+
+/** The collection metadata key a rebuild keeps its
+ *  {@link collectionDefinitionHash} under. */
+const DEFINITION_HASH = 'definitionHash';
