@@ -746,6 +746,42 @@ describe('SparqlItemSelector', () => {
       );
     });
 
+    it('reports an HTTP 502 that took long as outcome "timeout"', async () => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      const mockFetcher = {
+        fetchBindings: vi.fn().mockImplementation(async () => {
+          // The gateway gave up on its upstream after three minutes.
+          vi.setSystemTime(Date.now() + 180_000);
+          throw new Error(
+            'Invalid SPARQL endpoint response from http://example.com/sparql (HTTP status 502):\nProxy Error',
+          );
+        }),
+      };
+
+      const policy = recordingPolicy();
+      const selector = new SparqlItemSelector({
+        query,
+        fetcher: mockFetcher as never,
+      });
+
+      try {
+        await expect(
+          (async () => {
+            for await (const _row of selector.select(distribution, 10, {
+              timeout: policy,
+            })) {
+              // consume
+            }
+          })(),
+        ).rejects.toThrow('502');
+      } finally {
+        vi.useRealTimers();
+      }
+      expect(policy.afterRequest).toHaveBeenCalledWith(
+        expect.objectContaining({ outcome: 'timeout', durationMs: 180_000 }),
+      );
+    });
+
     it('reports a page that fails mid-body as an error, not ok', async () => {
       const stream = new Readable({
         objectMode: true,

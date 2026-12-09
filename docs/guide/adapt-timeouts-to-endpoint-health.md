@@ -29,4 +29,4 @@ The pipeline invokes the factory once per dataset, so policy state resets at eac
 
 ## How outcomes are classified
 
-Only genuine timeouts – a client-side abort or an upstream HTTP 504 – count toward tightening; other errors are neutral, and any success relaxes the endpoint. `ConsoleReporter` prints transitions as `↘ Tightened` / `↗ Relaxed` lines, so a fast-failed stage is distinguishable from an unexpected speedup. See [timeout policies](../reference/pipeline#timeout-policies) for the full classification and custom policies.
+Only genuine timeouts – a client-side abort, an upstream HTTP 504, or an HTTP 502 that took 30 s or more, which a gateway sends when it gives up on a slow query – count toward tightening; other errors are neutral, and any success relaxes the endpoint. `ConsoleReporter` prints transitions as `↘ Tightened` / `↗ Relaxed` lines, so a fast-failed stage is distinguishable from an unexpected speedup. See [timeout policies](../reference/pipeline#timeout-policies) for the full classification and custom policies.

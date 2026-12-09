@@ -382,11 +382,11 @@ new Pipeline({
 
 Outcomes are classified as:
 
-| outcome   | source                                                                   |
-| --------- | ------------------------------------------------------------------------ |
-| `ok`      | the request resolved                                                     |
-| `timeout` | client-side `AbortSignal.timeout()` fired, or upstream returned HTTP 504 |
-| `error`   | anything else (other HTTP errors, parse errors, …) – neutral             |
+| outcome   | source                                                                                                                                                                           |
+| --------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ok`      | the request resolved                                                                                                                                                             |
+| `timeout` | client-side `AbortSignal.timeout()` fired, upstream returned HTTP 504, or HTTP 502 after 30 s or more (a gateway, such as Apache’s `ProxyTimeout`, that gave up on a slow query) |
+| `error`   | anything else (other HTTP errors, parse errors, …) – neutral                                                                                                                     |
 
 Transitions are reported as `timeoutTightened` / `timeoutRelaxed` events; `ConsoleReporter` prints them as `↘ Tightened` / `↗ Relaxed` lines so operators can tell a fast-failed stage from an unexpected speedup.
 
