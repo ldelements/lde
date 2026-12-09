@@ -70,6 +70,7 @@ export const DatasetSchema = {
       conformsTo: {
         '@id': dcterms.conformsTo,
         '@type': ldkit.IRI,
+        '@array': true,
         '@optional': true,
       },
       modified: {

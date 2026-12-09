@@ -64,7 +64,7 @@ export class Client {
                 const distribution = new Distribution(
                   new URL(d.accessURL),
                   d.mediaType ?? undefined,
-                  d.conformsTo ? new URL(d.conformsTo) : undefined,
+                  d.conformsTo.map((specification) => new URL(specification)),
                 );
                 distribution.byteSize = d.byteSize ?? undefined;
                 distribution.compressFormat = d.compressFormat ?? undefined;
