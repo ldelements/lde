@@ -71,7 +71,7 @@ Save the checkpoint only once you have applied every change the walk yielded. A 
 
 ## Bounds
 
-Memory is bounded by one page of the stream: the walk holds one page, the newest change per resource on it, and your answer for those resources. Pages are fetched through [`@lde/public-fetch`](./public-fetch), which reads at most 20 MiB per page and refuses internal addresses. Pass your own `fetch` to set a `User-Agent` or rate-limit the requests; it is used underneath `@lde/public-fetch`.
+Memory is bounded by one page of the stream: the walk holds one page, the newest change per resource on it, and your answer for those resources. Pages are fetched through [`@lde/public-fetch`](./public-fetch), which reads at most 20 MiB per page and refuses internal addresses. A page that takes longer than a minute to arrive fails the walk, so a publisher that stops answering cannot hold it forever. Pass your own `fetch` to set a `User-Agent` or rate-limit the requests; it is used underneath `@lde/public-fetch`.
 
 ## Tolerance
 

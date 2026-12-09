@@ -110,6 +110,11 @@ export function discoverChanges(
 const MAX_SKEW_MS = 60_000;
 
 /**
+ * How long fetching and reading one page of the stream may take.
+ */
+const PAGE_TIMEOUT_MS = 60_000;
+
+/**
  * Walk the stream from its last page back, yield each page’s changes that the
  * caller does not have yet, and return the checkpoint.
  */
@@ -326,6 +331,9 @@ async function fetchObject(
 ): Promise<Record<string, unknown>> {
   const response = await fetchPublic(url, {
     fetch,
+    // Without it, a publisher that stops answering mid-response holds the walk
+    // forever.
+    signal: AbortSignal.timeout(PAGE_TIMEOUT_MS),
     headers: {
       Accept:
         'application/ld+json, application/activity+json, application/json',

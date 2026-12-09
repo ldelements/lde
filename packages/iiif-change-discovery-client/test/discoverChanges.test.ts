@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { type Change, discoverChanges } from '../src/index.js';
 
 const STREAM = 'https://example.org/activity/all-changes';
@@ -578,6 +578,29 @@ describe('discoverChanges', () => {
     await expect(harvest(fetch)).rejects.toThrow(
       `${STREAM}/missing answered HTTP 404`,
     );
+  });
+
+  it('gives up on a page that does not answer in time', async () => {
+    const timeout = new AbortController();
+    const timeoutFor = vi
+      .spyOn(AbortSignal, 'timeout')
+      .mockReturnValue(timeout.signal);
+    const fetch = ((_input: unknown, init?: RequestInit) =>
+      new Promise((_resolve, reject) =>
+        init?.signal?.addEventListener('abort', () =>
+          reject(init.signal?.reason),
+        ),
+      )) as typeof globalThis.fetch;
+
+    try {
+      const walk = harvest(fetch);
+      timeout.abort(new DOMException('Timed out', 'TimeoutError'));
+
+      await expect(walk).rejects.toThrow('Timed out');
+      expect(timeoutFor).toHaveBeenCalledWith(60_000);
+    } finally {
+      timeoutFor.mockRestore();
+    }
   });
 
   it('refuses a document that is not a JSON object', async () => {
