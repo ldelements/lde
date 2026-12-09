@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { describe, expect, it, vi } from 'vitest';
 import nock from 'nock';
 import { Dataset, Distribution } from '@lde/dataset';
@@ -7,7 +8,12 @@ import {
   type ProvenanceStore,
   type Writer,
 } from '@lde/pipeline';
-import { searchSchema, type RootType, type SearchDocument } from '@lde/search';
+import {
+  searchSchema,
+  type RootType,
+  type SearchDocument,
+  type StoredFilter,
+} from '@lde/search';
 import type { Quad } from '@rdfjs/types';
 import { searchIndexerPipeline } from '../src/search-indexer-pipeline.js';
 
@@ -270,6 +276,96 @@ describe('searchIndexerPipeline', () => {
     });
   });
 
+  describe('tuning', () => {
+    /** Each stage’s batch size and concurrency, by stage name. Both are fixed
+     *  when the stage is built, so reading them is enough to see the wiring. */
+    function tuningOf(
+      pipeline: ReturnType<typeof searchIndexerPipeline>,
+    ): Record<string, { batchSize: unknown; maxConcurrency: number }> {
+      const stages = (
+        pipeline as unknown as {
+          stages: {
+            name: string;
+            batchSize: unknown;
+            maxConcurrency: number;
+          }[];
+        }
+      ).stages;
+      return Object.fromEntries(
+        stages.map((stage) => [
+          stage.name,
+          { batchSize: stage.batchSize, maxConcurrency: stage.maxConcurrency },
+        ]),
+      );
+    }
+
+    const build = (
+      options: Partial<Parameters<typeof searchIndexerPipeline>[0]>,
+    ) =>
+      searchIndexerPipeline({
+        schema,
+        datasets: [],
+        writerFor: () => engineWriter,
+        ...options,
+      });
+
+    it('batches 100 roots from an imported dump and 10 from an endpoint by default', () => {
+      expect(tuningOf(build({}))).toEqual({
+        Dataset: {
+          batchSize: { endpoint: 10, dump: 100 },
+          maxConcurrency: 10,
+        },
+        Organization: {
+          batchSize: { endpoint: 10, dump: 100 },
+          maxConcurrency: 10,
+        },
+      });
+    });
+
+    it('applies tuning to every type, its batch size to imported dumps only', () => {
+      // A live endpoint is shared, so a batch size raised for imports must not
+      // reach it.
+      expect(
+        tuningOf(build({ tuning: { batchSize: 50, maxConcurrency: 4 } })),
+      ).toEqual({
+        Dataset: {
+          batchSize: { endpoint: 10, dump: 50 },
+          maxConcurrency: 4,
+        },
+        Organization: {
+          batchSize: { endpoint: 10, dump: 50 },
+          maxConcurrency: 4,
+        },
+      });
+    });
+
+    it('lets a type override a field and keep the other', () => {
+      expect(
+        tuningOf(
+          build({
+            tuning: { batchSize: 50, maxConcurrency: 4 },
+            tuningByType: { Organization: { batchSize: 200 } },
+          }),
+        ),
+      ).toEqual({
+        Dataset: {
+          batchSize: { endpoint: 10, dump: 50 },
+          maxConcurrency: 4,
+        },
+        Organization: {
+          batchSize: { endpoint: 10, dump: 200 },
+          maxConcurrency: 4,
+        },
+      });
+    });
+
+    it('rejects a name the schema does not declare', () => {
+      expect(() =>
+        build({ tuningByType: { Organisation: { batchSize: 200 } } }),
+      ).toThrow(/Unknown tuned type\(s\) “Organisation”/);
+    });
+  });
+
   describe('restrictRoots', () => {
     const PATTERN = '?root <https://example.org/about> <https://example.org/t>';
 
@@ -428,6 +524,160 @@ describe('searchIndexerPipeline', () => {
           restrictRoots: { Organization: '?root <unclosed' },
         }),
       ).toThrow(/restrictRoots for “Organization”/);
+    });
+  });
+
+  describe('storedFilters', () => {
+    const marked = searchSchema({
+      name: 'Organization',
+      class: ORGANIZATION,
+      fields: [
+        {
+          name: 'name',
+          kind: 'keyword',
+          path: '<https://example.org/name>',
+          output: true,
+        },
+        {
+          name: 'selections',
+          kind: 'keyword',
+          array: true,
+          from: 'matchedFilters',
+          filterable: true,
+        },
+      ],
+    });
+    const named = (name: string): StoredFilter => ({
+      type: 'Organization',
+      value: `named-${name}`,
+      filter: { op: '=', args: [{ property: 'name' }, name] },
+    });
+
+    it('rejects a filter the schema cannot serve, before any run', () => {
+      expect(() =>
+        searchIndexerPipeline({
+          schema: marked,
+          datasets: [],
+          writerFor: () => engineWriter,
+          storedFilters: [{ ...named('ACME'), type: 'Organisation' }],
+        }),
+      ).toThrow(
+        /Stored filter 1 names type “Organisation”, which is not a root type/,
+      );
+    });
+
+    it('reports an entry that is no filter at all, with a version set', () => {
+      // The filters are checked before the version is derived from them.
+      expect(() =>
+        searchIndexerPipeline({
+          schema: marked,
+          datasets: [],
+          writerFor: () => engineWriter,
+          pipelineVersion: '1',
+          storedFilters: [null as unknown as StoredFilter],
+        }),
+      ).toThrow(/Stored filter 1 must be an object/);
+    });
+
+    /** The version a run with these filters records for its dataset. */
+    const versionWith = async (
+      storedFilters: readonly StoredFilter[],
+    ): Promise<string | undefined> => {
+      const versions: string[] = [];
+      const provenanceStore: ProvenanceStore = {
+        get: async () => null,
+        set: async (_dataset, record) => {
+          versions.push(record.pipelineVersion);
+        },
+      };
+      nock('http://refiltered.example.org')
+        .post('/sparql')
+        .times(2)
+        .reply(
+          200,
+          { head: { vars: ['root'] }, results: { bindings: [] } },
+          { 'Content-Type': 'application/sparql-results+json' },
+        );
+
+      await searchIndexerPipeline({
+        schema: marked,
+        datasets: [
+          new Dataset({
+            iri: new URL('http://example.org/dataset/1'),
+            distributions: [
+              Distribution.sparql(
+                new URL('http://refiltered.example.org/sparql'),
+              ),
+            ],
+          }),
+        ],
+        writerFor: () => engineWriter,
+        provenanceStore,
+        pipelineVersion: '1',
+        storedFilters,
+      }).run();
+
+      return versions[0];
+    };
+
+    it('re-indexes every dataset when a filter changes', async () => {
+      // As for a restriction: a dataset skipped after a filter changed would
+      // keep the values of the old one.
+      const version = await versionWith([named('ACME')]);
+
+      expect(version).toMatch(/^1\+storedFilters=[0-9a-f]{64}$/);
+      expect(await versionWith([named('Globex')])).not.toBe(version);
+    });
+
+    it('re-indexes nothing when only a filter’s metadata changes', async () => {
+      // The hash of the filters as they were written before metadata existed,
+      // so an index built then is not rebuilt either.
+      const withoutMetadata = `1+storedFilters=${createHash('sha256')
+        .update(JSON.stringify([named('ACME')]))
+        .digest('hex')}`;
+
+      expect(await versionWith([named('ACME')])).toBe(withoutMetadata);
+      expect(
+        await versionWith([{ metadata: { name: 'ACME' }, ...named('ACME') }]),
+      ).toBe(withoutMetadata);
+    });
+
+    it('leaves the version alone for an empty list', async () => {
+      const versions: string[] = [];
+      const provenanceStore: ProvenanceStore = {
+        get: async () => null,
+        set: async (_dataset, record) => {
+          versions.push(record.pipelineVersion);
+        },
+      };
+      nock('http://unfiltered.example.org')
+        .post('/sparql')
+        .times(2)
+        .reply(
+          200,
+          { head: { vars: ['root'] }, results: { bindings: [] } },
+          { 'Content-Type': 'application/sparql-results+json' },
+        );
+
+      await searchIndexerPipeline({
+        schema: marked,
+        datasets: [
+          new Dataset({
+            iri: new URL('http://example.org/dataset/1'),
+            distributions: [
+              Distribution.sparql(
+                new URL('http://unfiltered.example.org/sparql'),
+              ),
+            ],
+          }),
+        ],
+        writerFor: () => engineWriter,
+        provenanceStore,
+        pipelineVersion: '1',
+        storedFilters: [],
+      }).run();
+
+      expect(versions[0]).toBe('1');
     });
   });
 });

@@ -34,22 +34,22 @@ const pipeline = new Pipeline({
   distributionResolver: new ImportResolver(new SparqlDistributionResolver(), {
     importer,
     server,
-    strategy: 'sparqlWithImportFallback',
+    sources: ['dump', 'endpoint'],
   }),
 });
 ```
 
 The pipeline calls the resolver’s `cleanup()` after each dataset – not once at the end of the run – so the local server is stopped per dataset and restarted when a later dataset needs an import.
 
-## Choose a strategy
+## Choose the sources
 
-`strategy` controls how eagerly a dump is imported:
+`sources` lists where a dataset may be processed from, in order of preference: its own SPARQL `endpoint`, or a data `dump` imported into the local server. The first that passes probing is used; when it fails, the next takes over.
 
-- `'sparql'` (default) – use the dataset’s own endpoint when one responds; import a dump only when none does.
-- `'sparqlWithImportFallback'` – like `'sparql'`, but when a probed endpoint later fails a stage at runtime, discard the partial output and re-run all stages against the imported dump.
-- `'import'` – always import the dump, even when a working endpoint is advertised.
+- `['endpoint', 'dump']` (default) – query the endpoint; import the dump when there is no endpoint, or when the endpoint fails a stage at runtime, in which case the pipeline discards the partial output and re-runs all stages against the import.
+- `['dump', 'endpoint']` – import the dump; query the endpoint when there is no dump or it fails to import.
+- `['dump']` – always import the dump, never query an endpoint.
 
-Pick `'sparqlWithImportFallback'` when endpoints exist but are unreliable for heavy queries, and `'import'` when you trust dumps more than endpoints outright. See the [distribution resolver reference](../reference/pipeline#distribution-resolver) for the full semantics.
+Put `dump` first when you [skip unchanged datasets](./skip-unchanged-datasets): an endpoint has no change signal, so a dataset read from one is reprocessed on every run, while an unchanged dump is skipped. It also pays when endpoints are slow. See the [distribution resolver reference](../reference/pipeline#distribution-resolver) for the full semantics.
 
 ## Import a local file
 

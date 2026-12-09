@@ -7,6 +7,7 @@ import {
   type SearchQuery,
   type SearchType,
 } from '@lde/search';
+import { labelMatchValue } from '@lde/search/adapter';
 import { describeSearchEngineContract } from '@lde/search/testing';
 import { buildCollectionDefinition } from '../src/collection-definition.js';
 import { createTypesenseSearchEngine } from '../src/search.js';
@@ -22,6 +23,7 @@ const organizationSchema: SearchType = {
     {
       name: 'label',
       kind: 'text',
+      path: 'https://schema.org/name',
       locales: ['nl', 'en'],
       output: true,
       searchable: { weight: 1 },
@@ -80,6 +82,7 @@ const datasetSchema: SearchType = {
     {
       name: 'publisher',
       kind: 'reference',
+      path: 'http://purl.org/dc/terms/publisher',
       array: true,
       facetable: true,
       filterable: true,
@@ -146,6 +149,9 @@ const documents = [
     keyword: ['kaarten'],
     keyword_search: ['kaarten'],
     publisher: ['https://org/1'],
+    publisher_match: [
+      labelMatchValue(['Het Utrechts Archief'], 'https://org/1'),
+    ],
     // A surfaced inline reference: one nested document per referent, exactly as
     // the projection nests them. The second referent is a blank node in the
     // source, so it carries no `id`, and it has no width.
@@ -179,6 +185,7 @@ const documents = [
     keyword: ['atlas'],
     keyword_search: ['atlas'],
     publisher: ['https://org/2'],
+    publisher_match: [labelMatchValue(['Rijksmuseum'], 'https://org/2')],
     status: 'valid',
     statusRank: 0,
     // The negative case, so the facet reports both buckets.
@@ -193,6 +200,9 @@ const documents = [
     keyword: ['kaarten'],
     keyword_search: ['kaarten'],
     publisher: ['https://org/1'],
+    publisher_match: [
+      labelMatchValue(['Het Utrechts Archief'], 'https://org/1'),
+    ],
     status: 'invalid',
     statusRank: 3,
     iiif: true,
@@ -538,7 +548,26 @@ describe('createTypesenseSearchEngine (integration)', () => {
     ]);
     // Only d1 (valid) and d2 (valid, no date) remain.
     expect(valid.facets.dateCreated?.extent).toEqual({ min: bce, max: bce });
-    expect(none.facets.dateCreated).toEqual({ buckets: [] });
+    expect(none.facets.dateCreated).toEqual({ buckets: [], totalValues: 0 });
+  });
+
+  it('caps a facet at its own limit and reports how many values it holds', async () => {
+    const [outcome] = await engine.searchFacets(datasetSchema, [
+      {
+        ...baseQuery,
+        limit: 0,
+        facets: ['keyword'],
+        facetLimits: { keyword: 1 },
+      },
+    ]);
+    if (outcome === undefined || 'error' in outcome) {
+      throw new Error('Expected a facets outcome.');
+    }
+    // `kaarten` (two datasets) beats `atlas` (one); both count in the total.
+    expect(outcome.facets.keyword).toEqual({
+      buckets: [{ value: 'kaarten', count: 2 }],
+      totalValues: 2,
+    });
   });
 
   it('buckets a date into its ISO 8601 bins', async () => {
@@ -569,6 +598,8 @@ describe('createTypesenseSearchEngine (integration)', () => {
     expect(outcome.facets.triples).toEqual({
       buckets: [{ value: 'small', count: 1, min: 1, max: 100 }],
       extent: { min: 12, max: 2500000 },
+      // A binned facet counts the bins its documents fall in.
+      totalValues: 1,
     });
   });
 

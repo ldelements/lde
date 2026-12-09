@@ -1,7 +1,7 @@
 import type { Client } from 'typesense';
 import type { CollectionFieldSchema } from 'typesense/lib/Typesense/Collection.js';
 import type { SearchSchema, SearchType } from '@lde/search';
-import { facetsOf } from '@lde/search/adapter';
+import { facetMatchField, facetsOf } from '@lde/search/adapter';
 import type { Dataset } from '@lde/dataset';
 import type {
   DatasetOutcome,
@@ -10,7 +10,7 @@ import type {
   Writer,
 } from '@lde/pipeline';
 import { buildCollectionDefinition } from './collection-definition.js';
-import { ensureCollectionExists, openLockedRun, releaseLock } from './lock.js';
+import { ensureCollectionExists, openLockedRun } from './lock.js';
 import {
   assertBookkeepingPresent,
   assertWritableType,
@@ -117,7 +117,7 @@ export class InPlaceRebuild<
       this.resolved;
     const name = this.collectionName;
 
-    return openLockedRun(this.client, name, lockTtlMs, async () => {
+    return openLockedRun(this.client, name, lockTtlMs, async (lock) => {
       // Create the collection on demand: the SearchType’s schema plus whatever
       // bookkeeping its membership regime keeps.
       const definition = buildCollectionDefinition(
@@ -187,12 +187,17 @@ export class InPlaceRebuild<
 
         commit: async () => {
           await documents.flush();
+          // A run that lost its lock must not sweep what the run that took
+          // it over has written.
+          await lock.assertHeld();
           await documents.dropUnselected(context.selectedSources());
-          await releaseLock(this.client, name);
+          await lock.release();
         },
 
         abort: async () => {
-          await releaseLock(this.client, name);
+          // The caller is aborting over an error of its own, which a failed
+          // release must not replace; the lock goes stale on its TTL instead.
+          await lock.release().catch(() => undefined);
         },
       };
     });
@@ -258,19 +263,25 @@ function assertReferencesAndFacetCompanionsPresent(
         .map((companion) => `“${companion}”`)
         .join(
           ', ',
-        )} its search type facets on in place of the field itself – an identity companion, one narrowed by a facet policy (“facetKeys”), or the nested path of a faceted leaf. A facet field cannot be added to a live collection here: drop “${name}” (and the collections that join to it) and let the next run rebuild them.`,
+        )} its search type facets on in place of the field itself – the id leaf of a nested object, one narrowed by a facet policy (“facetKeys”), the nested path of a faceted leaf, the companion recording whether a field declaring “presence” holds a value, or the labels a facet query matches. A facet field cannot be added to a live collection here: drop “${name}” (and the collections that join to it) and let the next run rebuild them.`,
     );
   }
 }
 
 /** The fields a type’s facets read instead of the fields themselves – one per
  *  facetable reference that stores a nested object or inherits a facet policy
- *  ({@link facetsOf}), and the nested path of each faceted leaf. */
+ *  ({@link facetsOf}), the nested path of each faceted leaf, and the presence
+ *  companion of each field declaring `presence` – plus the label-match
+ *  companion a facet query on a reference searches. */
 function facetCompanionsOf(
   searchType: SearchType,
   schema: SearchSchema | undefined,
 ): readonly string[] {
-  return facetsOf(searchType, schema)
-    .filter((facet) => facet.engineField !== facet.field.name)
-    .map((facet) => facet.engineField);
+  return facetsOf(searchType, schema).flatMap((facet) => {
+    const match = facetMatchField(facet, schema);
+    return [
+      facet.engineField === facet.field.name ? undefined : facet.engineField,
+      match,
+    ].filter((companion): companion is string => companion !== undefined);
+  });
 }

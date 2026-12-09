@@ -10,29 +10,50 @@ import {
   ResolvedDistribution,
 } from './resolver.js';
 import { NetworkError, type ProbeResultType } from '@lde/distribution-probe';
+import type { SourceKind } from '../stage.js';
+
+/**
+ * Every valid {@link ImportResolverOptions.sources}: each {@link SourceKind}
+ * at most once, in order of preference. For parsing a configured value.
+ */
+export const distributionSourceOrders = [
+  ['endpoint', 'dump'],
+  ['dump', 'endpoint'],
+  ['dump'],
+  ['endpoint'],
+] as const satisfies readonly (readonly SourceKind[])[];
+
+/** The sources an {@link ImportResolver} may process a dataset from, in order. */
+export type DistributionSources = (typeof distributionSourceOrders)[number];
 
 export interface ImportResolverOptions {
   importer: Importer;
   server: SparqlServer;
   /**
-   * Controls how a dataset's distribution is selected, ordered by how eagerly a
-   * data dump is imported:
+   * The sources to process a dataset from, in order of preference: the
+   * dataset’s own SPARQL `endpoint`, or a data `dump` imported into
+   * {@link server}. A kind left out is never used.
    *
-   * - `'sparql'` (default) – use a dataset's own SPARQL endpoint when one is
-   *   available; import a data dump only when no endpoint responds.
-   * - `'sparqlWithImportFallback'` – like `'sparql'`, but additionally fall
-   *   back to importing the data dump when the endpoint passes probing yet fails
-   *   to serve an analysis stage at runtime. The pipeline then re-runs all
-   *   stages locally against the import (see
-   *   {@link ImportResolver.resolveFallback}).
-   * - `'import'` – always import a data dump into a local SPARQL server,
-   *   even when the dataset advertises a working SPARQL endpoint. Useful when
-   *   the remote endpoint is too slow or unreliable.
+   * The first listed source that passes probing is used. When it fails, the
+   * next listed source takes over (see {@link ImportResolver.resolveFallback}):
+   * a dump that fails to import gives way to an endpoint listed after it, and
+   * an endpoint that fails a stage gives way to a dump listed after it,
+   * against which the pipeline re-runs all stages.
    *
-   * In every mode the inner resolver still runs so that probe results are
-   * collected for reporting and the dataset knowledge graph.
+   * - `['endpoint', 'dump']` (default) – query the endpoint, importing the
+   *   dump when there is no endpoint or it cannot serve the stages.
+   * - `['dump', 'endpoint']` – import the dump, querying the endpoint when
+   *   there is no dump or it cannot be imported. Pays off when an unchanged
+   *   dump lets the pipeline skip the dataset, or when endpoints are slow.
+   * - `['dump']` – only ever import a dump.
+   * - `['endpoint']` – never import a dump, as if not wrapped at all.
+   *
+   * Whatever the order, every distribution is probed, so probe results are
+   * still collected for reporting.
+   *
+   * @default ['endpoint', 'dump']
    */
-  strategy?: 'sparql' | 'sparqlWithImportFallback' | 'import';
+  sources?: DistributionSources;
 }
 
 /**
@@ -40,8 +61,8 @@ export interface ImportResolverOptions {
  *
  * Wraps an inner resolver (typically {@link SparqlDistributionResolver}) and
  * adds the ability to import a data dump into a local SPARQL server. The
- * {@link ImportResolverOptions.strategy | strategy} option controls whether the
- * inner resolver's SPARQL endpoint is preferred or bypassed.
+ * {@link ImportResolverOptions.sources | sources} option orders the inner
+ * resolver's SPARQL endpoint and an importable data dump.
  *
  * The split is preserved across both phases: {@link probe} chooses the
  * {@link ProbedSource} (the inner SPARQL endpoint, or the preferred importable
@@ -49,10 +70,14 @@ export interface ImportResolverOptions {
  * that source is a data dump.
  */
 export class ImportResolver implements DistributionResolver {
+  private readonly sources: readonly SourceKind[];
+
   constructor(
     private readonly inner: DistributionResolver,
     private readonly options: ImportResolverOptions,
-  ) {}
+  ) {
+    this.sources = options.sources ?? ['endpoint', 'dump'];
+  }
 
   async probe(
     dataset: Dataset,
@@ -60,17 +85,23 @@ export class ImportResolver implements DistributionResolver {
   ): Promise<ProbedDistributions> {
     const probed = await this.inner.probe(dataset, callbacks);
 
-    // 'sparql' strategy (default): keep the inner SPARQL endpoint if found.
-    if (this.options.strategy !== 'import' && probed.source) {
-      return probed;
-    }
+    // Choosing the dump here (not in resolve) keeps the import cost out of the
+    // probe phase while still letting the pipeline fingerprint the dump it
+    // would import.
+    const available: Record<SourceKind, ProbedSource | null> = {
+      endpoint: probed.source,
+      dump: this.selectImportCandidate(dataset, probed.probeResults),
+    };
+    const [source = null, fallback = null] = this.sources
+      .map((kind) => available[kind])
+      .filter((candidate) => candidate !== null);
 
-    // Either 'import' strategy or no SPARQL endpoint: select a data dump to
-    // import. Choosing the candidate here (not in resolve) keeps the import
-    // cost out of the probe phase while still letting the pipeline fingerprint
-    // the dump it would import.
-    const source = this.selectImportCandidate(dataset, probed.probeResults);
-    return new ProbedDistributions(dataset, probed.probeResults, source);
+    return new ProbedDistributions(
+      dataset,
+      probed.probeResults,
+      source,
+      fallback,
+    );
   }
 
   async resolve(
@@ -100,16 +131,20 @@ export class ImportResolver implements DistributionResolver {
     probed: ProbedDistributions,
     callbacks?: ResolveCallbacks,
   ): Promise<ResolvedDistribution | NoDistributionAvailable> {
-    if (this.options.strategy !== 'sparqlWithImportFallback') {
+    if (!probed.fallback) {
       return new NoDistributionAvailable(
         probed.dataset,
-        'Import fallback is not enabled',
+        'No source is listed after the one that failed',
         probed.probeResults,
       );
     }
 
-    // Import the data dump regardless of the endpoint chosen at probe time:
-    // the endpoint is empirically incapable, so the dump is the fallback.
+    if (probed.fallback.distribution.isSparql()) {
+      return new ResolvedDistribution(
+        probed.fallback.distribution,
+        probed.probeResults,
+      );
+    }
     return this.importDataset(probed.dataset, probed.probeResults, callbacks);
   }
 

@@ -16,6 +16,11 @@ describe('configFromEnvironment', () => {
       registryRootTypes: [],
       datasetCriteria: {},
       restrictRoots: {},
+      extraction: {
+        batchSize: undefined,
+        maxConcurrency: undefined,
+        byType: {},
+      },
       localSources: [],
       typesense: {
         host: 'typesense.internal',
@@ -42,9 +47,13 @@ describe('configFromEnvironment', () => {
       DEFAULT_LOCALE: 'nl',
       REGISTRY_ROOT_TYPES: 'Dataset, Publisher',
       QLEVER_IMAGE: 'adfreiburg/qlever:latest',
-      IMPORT_STRATEGY: 'import',
+      DISTRIBUTION_SOURCES: 'dump',
       DATA_DIR: '/mnt/data',
       RESTRICT_ROOTS: '{"CreativeWork": "?root a ?type"}',
+      STORED_FILTERS_FILE: '/mnt/stored-filters.json',
+      EXTRACTION_BATCH_SIZE: '100',
+      EXTRACTION_CONCURRENCY: '4',
+      EXTRACTION_TUNING: '{"CreativeWork": {"batchSize": 200}}',
     });
     expect(config).toEqual({
       schemaModulePath: '/mnt/schema.mjs',
@@ -52,6 +61,14 @@ describe('configFromEnvironment', () => {
       registryRootTypes: ['Dataset', 'Publisher'],
       datasetCriteria: {},
       restrictRoots: { CreativeWork: '?root a ?type' },
+      storedFiltersPath: '/mnt/stored-filters.json',
+      extraction: {
+        batchSize: 100,
+        maxConcurrency: 4,
+        byType: {
+          CreativeWork: { batchSize: 200, maxConcurrency: undefined },
+        },
+      },
       localSources: [],
       typesense: {
         host: 'typesense.internal',
@@ -66,7 +83,7 @@ describe('configFromEnvironment', () => {
       qlever: {
         mode: 'docker',
         image: 'adfreiburg/qlever:latest',
-        strategy: 'import',
+        sources: ['dump'],
         dataDir: '/mnt/data',
       },
     });
@@ -157,6 +174,48 @@ describe('configFromEnvironment', () => {
           /RESTRICT_ROOTS must be a JSON object mapping type names to graph patterns/,
         );
       }
+    });
+
+    it('rejects an extraction batch size or concurrency that is not a positive integer', () => {
+      for (const name of ['EXTRACTION_BATCH_SIZE', 'EXTRACTION_CONCURRENCY']) {
+        for (const value of ['0', '-1', '2.5', 'ten']) {
+          expect(() =>
+            configFromEnvironment({ ...minimal, [name]: value }),
+          ).toThrowError(new RegExp(`${name} must be a positive integer`));
+        }
+      }
+    });
+
+    it('rejects EXTRACTION_TUNING that is not valid JSON', () => {
+      expect(() =>
+        configFromEnvironment({ ...minimal, EXTRACTION_TUNING: '{oops' }),
+      ).toThrowError(/EXTRACTION_TUNING must be valid JSON/);
+    });
+
+    it('rejects EXTRACTION_TUNING that is not an object of tunings', () => {
+      for (const value of [
+        '["a"]',
+        '{"CreativeWork": 1}',
+        '{"CreativeWork": {"pageSize": 1000}}',
+        'null',
+      ]) {
+        expect(() =>
+          configFromEnvironment({ ...minimal, EXTRACTION_TUNING: value }),
+        ).toThrowError(
+          /EXTRACTION_TUNING must be a JSON object mapping type names to/,
+        );
+      }
+    });
+
+    it('rejects a tuned batch size that is not a positive integer', () => {
+      expect(() =>
+        configFromEnvironment({
+          ...minimal,
+          EXTRACTION_TUNING: '{"CreativeWork": {"batchSize": "100"}}',
+        }),
+      ).toThrowError(
+        /EXTRACTION_TUNING’s CreativeWork.batchSize must be a positive integer/,
+      );
     });
 
     it('rejects DATASETS combined with DATASET_CRITERIA', () => {
@@ -329,7 +388,7 @@ describe('configFromEnvironment', () => {
   });
 
   describe('QLever import', () => {
-    it('defaults to the sparql strategy and /data', () => {
+    it('defaults to the resolver’s sources and /data', () => {
       const config = configFromEnvironment({
         ...minimal,
         QLEVER_IMAGE: 'adfreiburg/qlever:latest',
@@ -337,26 +396,50 @@ describe('configFromEnvironment', () => {
       expect(config.qlever).toEqual({
         mode: 'docker',
         image: 'adfreiburg/qlever:latest',
-        strategy: 'sparql',
         dataDir: '/data',
       });
     });
 
-    it('rejects an unknown strategy', () => {
+    it('reads the sources in order of preference', () => {
+      const config = configFromEnvironment({
+        ...minimal,
+        QLEVER_IMAGE: 'adfreiburg/qlever:latest',
+        DISTRIBUTION_SOURCES: ' dump , endpoint ',
+      });
+      expect(config.qlever?.sources).toEqual(['dump', 'endpoint']);
+    });
+
+    it.each(['always', 'dump,dump', ','])(
+      'rejects the sources “%s”',
+      (sources) => {
+        expect(() =>
+          configFromEnvironment({
+            ...minimal,
+            QLEVER_IMAGE: 'adfreiburg/qlever:latest',
+            DISTRIBUTION_SOURCES: sources,
+          }),
+        ).toThrowError(/DISTRIBUTION_SOURCES must be one of/);
+      },
+    );
+
+    it('rejects the replaced IMPORT_STRATEGY', () => {
       expect(() =>
         configFromEnvironment({
           ...minimal,
           QLEVER_IMAGE: 'adfreiburg/qlever:latest',
-          IMPORT_STRATEGY: 'always',
+          IMPORT_STRATEGY: 'import',
         }),
-      ).toThrowError(/IMPORT_STRATEGY must be one of/);
+      ).toThrowError(/IMPORT_STRATEGY is replaced by DISTRIBUTION_SOURCES/);
     });
 
-    it('rejects a strategy without an image', () => {
+    it('rejects sources without an image', () => {
       expect(() =>
-        configFromEnvironment({ ...minimal, IMPORT_STRATEGY: 'import' }),
+        configFromEnvironment({
+          ...minimal,
+          DISTRIBUTION_SOURCES: 'dump',
+        }),
       ).toThrowError(
-        /IMPORT_STRATEGY requires QLEVER_IMAGE or QLEVER_MODE=remote/,
+        /DISTRIBUTION_SOURCES requires QLEVER_IMAGE or QLEVER_MODE=remote/,
       );
     });
 
@@ -415,12 +498,12 @@ describe('configFromEnvironment', () => {
       const config = configFromEnvironment({
         ...minimal,
         QLEVER_MODE: 'remote',
-        IMPORT_STRATEGY: 'import',
+        DISTRIBUTION_SOURCES: 'dump',
         DATA_DIR: '/mnt/data',
       });
       expect(config.qlever).toEqual({
         mode: 'remote',
-        strategy: 'import',
+        sources: ['dump'],
         dataDir: '/mnt/data',
       });
     });

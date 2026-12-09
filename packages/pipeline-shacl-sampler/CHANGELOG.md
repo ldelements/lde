@@ -1,3 +1,79 @@
+## 0.26.1 (2026-12-09)
+
+### 🧱 Updated Dependencies
+
+- Updated @lde/pipeline to 0.52.1
+
+## 0.26.0 (2026-12-08)
+
+### 🧱 Updated Dependencies
+
+- Updated @lde/pipeline to 0.52.0
+
+## 0.25.3 (2026-11-25)
+
+### 🧱 Updated Dependencies
+
+- Updated @lde/pipeline to 0.51.2
+
+## 0.25.2 (2026-11-24)
+
+### 🩹 Fixes
+
+- **pipeline-shacl-sampler:** sample instances that use the shape’s paths first ([#1115](https://github.com/ldelements/lde/pull/1115))
+
+## 0.25.1 (2026-11-20)
+
+### 🧱 Updated Dependencies
+
+- Updated @lde/pipeline to 0.51.1
+
+## 0.25.0 (2026-11-16)
+
+### 🧱 Updated Dependencies
+
+- Updated @lde/pipeline to 0.51.0
+
+## 0.24.3 (2026-11-16)
+
+### 🩹 Fixes
+
+- **search-pipeline:** order the roots selectByClass pages through ([#1076](https://github.com/ldelements/lde/pull/1076))
+
+### 🧱 Updated Dependencies
+
+- Updated @lde/pipeline to 0.50.3
+
+## 0.24.2 (2026-11-15)
+
+### 🧱 Updated Dependencies
+
+- Updated @lde/pipeline to 0.50.2
+
+## 0.24.1 (2026-11-14)
+
+### 🧱 Updated Dependencies
+
+- Updated @lde/pipeline to 0.50.1
+
+## 0.24.0 (2026-11-14)
+
+### 🧱 Updated Dependencies
+
+- Updated @lde/pipeline to 0.50.0
+
+## 0.23.0 (2026-11-13)
+
+### 🧱 Updated Dependencies
+
+- Updated @lde/pipeline to 0.49.0
+
+## 0.22.0 (2026-11-13)
+
+### 🧱 Updated Dependencies
+
+- Updated @lde/pipeline to 0.48.0
+
 ## 0.21.0 (2026-11-11)
 
 ### 🧱 Updated Dependencies

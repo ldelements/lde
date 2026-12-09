@@ -11,8 +11,13 @@ import {
   type Reader,
   type VariableBindings,
 } from '@lde/pipeline';
-import { projectRoots, searchSchema, type RootType } from '@lde/search';
-import { irAlias } from '@lde/search/adapter';
+import {
+  projectRoots,
+  searchSchema,
+  type RootType,
+  type StoredFilter,
+} from '@lde/search';
+import { irAlias, labelMatchValue } from '@lde/search/adapter';
 import {
   registrySource,
   searchStages,
@@ -155,6 +160,60 @@ describe('searchStages', () => {
 
     expect(received[0].document.dataset).toBe('http://example.org/dataset/1');
     expect(received[0].document.fromDataset).toBe('yes');
+  });
+
+  it('marks each document with the stored filters it matches', async () => {
+    const marked = searchSchema({
+      name: 'Person',
+      class: PERSON,
+      fields: [
+        { name: 'name', kind: 'keyword', path: NAME, output: true },
+        {
+          name: 'selections',
+          kind: 'keyword',
+          array: true,
+          from: 'matchedFilters',
+          filterable: true,
+        },
+      ],
+    });
+    const named = (root: string): StoredFilter => ({
+      type: 'Person',
+      value: `named-after-${root}`,
+      filter: { op: '=', args: [{ property: 'name' }, `Name ${root}`] },
+    });
+    const [stage] = searchStages({
+      schema: marked,
+      types: [
+        {
+          searchType: marked.get(PERSON) as RootType,
+          rootVariable: 'root',
+          itemSelector: rootsSelector(['https://ex/p/1', 'https://ex/p/2']),
+          readers: nameReader,
+        },
+      ],
+      storedFilters: [named('https://ex/p/1'), named('https://ex/p/9')],
+    });
+
+    const received: TypedSearchDocument[] = [];
+    const writer: DatasetWriter<TypedSearchDocument> = {
+      write: async (_dataset, items) => {
+        for await (const item of items) {
+          received.push(item);
+        }
+      },
+    };
+
+    await stage.run(dataset, distribution, writer);
+
+    expect(received.map((item) => item.document)).toEqual([
+      {
+        id: 'https://ex/p/1',
+        name: 'Name https://ex/p/1',
+        selections: ['named-after-https://ex/p/1'],
+      },
+      { id: 'https://ex/p/2', name: 'Name https://ex/p/2' },
+    ]);
   });
 
   it('passes what a field could not read on to the pipeline, under the type’s name', async () => {
@@ -331,6 +390,149 @@ describe('searchStages', () => {
     expect(publishersOfWorks()).toEqual([undefined, undefined]);
   });
 
+  it('copies a field of the dataset onto every work, with the labels the dataset states for it', async () => {
+    const DATASET = 'http://www.w3.org/ns/dcat#Dataset';
+    const WORK = 'https://example.org/Work';
+    const PUBLISHER = 'https://example.org/publisher';
+    const publisherType = {
+      name: 'Publisher',
+      class: 'https://example.org/Organization',
+      fields: [
+        {
+          name: 'label',
+          kind: 'text',
+          locales: ['und'],
+          path: NAME,
+          output: true,
+          searchable: { weight: 1 },
+        },
+      ],
+    } as const;
+    const withCopy = searchSchema(
+      publisherType,
+      {
+        name: 'Dataset',
+        class: DATASET,
+        fields: [
+          {
+            name: 'label',
+            kind: 'text',
+            locales: ['und'],
+            path: NAME,
+            output: true,
+            searchable: { weight: 1 },
+          },
+          {
+            name: 'publisher',
+            kind: 'reference',
+            path: PUBLISHER,
+            facetable: true,
+            ref: { strategy: 'lookup', target: 'Publisher' },
+          },
+        ],
+      },
+      {
+        name: 'Work',
+        class: WORK,
+        fields: [
+          { name: 'name', kind: 'keyword', path: NAME, output: true },
+          {
+            name: 'dataset',
+            kind: 'reference',
+            from: 'dataset',
+            facetable: true,
+            ref: { strategy: 'lookup', target: 'Dataset' },
+          },
+          {
+            name: 'publisher',
+            kind: 'reference',
+            from: { dataset: 'publisher' },
+            facetable: true,
+            ref: { strategy: 'lookup', target: 'Publisher' },
+          },
+        ],
+      },
+    );
+    const datasetType = withCopy.get(DATASET) as RootType;
+    const workType = withCopy.get(WORK) as RootType;
+    const publisher = withCopy.get(publisherType.class) as RootType;
+    const datasetIri = dataset.iri.toString();
+    const datasetReader: Reader = {
+      read: () =>
+        Promise.resolve(
+          stream([
+            quad(
+              namedNode(datasetIri),
+              namedNode(irAlias(datasetType, datasetType.fields[0])),
+              literal('Decoraties'),
+            ),
+            quad(
+              namedNode(datasetIri),
+              namedNode(irAlias(datasetType, datasetType.fields[1])),
+              namedNode('https://ex/publisher/1'),
+            ),
+            quad(
+              namedNode('https://ex/publisher/1'),
+              namedNode(irAlias(publisher, publisher.fields[0])),
+              literal('Tracé'),
+            ),
+          ]),
+        ),
+    };
+    const workReader: Reader = {
+      read: (_dataset, _distribution, options) =>
+        Promise.resolve(
+          stream(
+            (options?.bindings ?? []).map((binding) =>
+              quad(
+                namedNode(binding.root.value),
+                namedNode(irAlias(workType, workType.fields[0])),
+                literal('A work'),
+              ),
+            ),
+          ),
+        ),
+    };
+    const received: TypedSearchDocument[] = [];
+    const writer: DatasetWriter<TypedSearchDocument> = {
+      write: async (_dataset, items) => {
+        for await (const item of items) {
+          received.push(item);
+        }
+      },
+    };
+    const stages = searchStages({
+      schema: withCopy,
+      types: [
+        {
+          searchType: datasetType,
+          rootVariable: 'root',
+          itemSelector: rootsSelector([datasetIri]),
+          readers: datasetReader,
+        },
+        {
+          searchType: workType,
+          rootVariable: 'root',
+          itemSelector: rootsSelector(['https://ex/w/1']),
+          readers: workReader,
+        },
+      ],
+    });
+    for (const stage of stages) {
+      await stage.run(dataset, distribution, writer);
+    }
+
+    const work = received.find((item) => item.searchType === workType)
+      ?.document as Record<string, unknown>;
+    expect(work.publisher).toBe('https://ex/publisher/1');
+    expect(work.publisher_match).toBe(
+      labelMatchValue(['Tracé'], 'https://ex/publisher/1'),
+    );
+    expect(work.dataset_match).toBe(
+      labelMatchValue(['Decoraties'], datasetIri),
+    );
+  });
+
   it('names each stage after its type and yields one stage per type', () => {
     const stages = searchStages({
       schema,
@@ -473,6 +675,12 @@ describe('selectByClass', () => {
     // whose default graph is their union (QLever); without DISTINCT, each copy
     // costs a batch slot and a re-read of the same root.
     expect(await sentQuery()).toMatch(/SELECTDISTINCT\?root/i);
+  });
+
+  it('orders the roots, so pages neither skip nor repeat one', async () => {
+    // SPARQL leaves solution order unspecified without ORDER BY, so LIMIT/OFFSET
+    // pages could otherwise shift between requests.
+    expect(await sentQuery()).toMatch(/ORDERBYASC\(\?root\)/i);
   });
 
   it('restricts the roots by a graph pattern, keeping blank nodes out', async () => {

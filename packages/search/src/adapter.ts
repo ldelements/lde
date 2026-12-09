@@ -28,6 +28,13 @@ export {
   TARGET_FIELD,
   facetNamed,
   facetsOf,
+  isQueryableFacet,
+  facetMatchesLabels,
+  readsReferentLabels,
+  copiedDatasetFieldOf,
+  datasetTypeOf,
+  facetMatchField,
+  presenceFacetName,
   holdsNoIds,
   identityFieldOf,
   identityFieldName,
@@ -67,6 +74,11 @@ export type {
 } from './schema.js';
 export { missingRequiredFields } from './project.js';
 export { physicalNameTokens } from './physical-name.js';
+export {
+  labelMatchValue,
+  labelMatchText,
+  idOfLabelMatch,
+} from './label-match.js';
 export { matchLanguage } from './language.js';
 export { joinGraph, MAX_JOIN_DEPTH } from './join-graph.js';
 export type { JoinGraph } from './join-graph.js';

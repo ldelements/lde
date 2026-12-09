@@ -1,3 +1,75 @@
+## 0.35.1 (2026-12-09)
+
+### 🧱 Updated Dependencies
+
+- Updated @lde/pipeline to 0.52.1
+
+## 0.35.0 (2026-12-08)
+
+### 🧱 Updated Dependencies
+
+- Updated @lde/pipeline to 0.52.0
+
+## 0.34.3 (2026-12-02)
+
+### 🩹 Fixes
+
+- **pipeline-shacl-validator:** evaluate SHACL-SPARQL constraints ([#1134](https://github.com/ldelements/lde/pull/1134))
+
+## 0.34.2 (2026-11-25)
+
+### 🧱 Updated Dependencies
+
+- Updated @lde/pipeline to 0.51.2
+
+## 0.34.1 (2026-11-20)
+
+### 🧱 Updated Dependencies
+
+- Updated @lde/pipeline to 0.51.1
+
+## 0.34.0 (2026-11-16)
+
+### 🧱 Updated Dependencies
+
+- Updated @lde/pipeline to 0.51.0
+
+## 0.33.3 (2026-11-16)
+
+### 🧱 Updated Dependencies
+
+- Updated @lde/pipeline to 0.50.3
+
+## 0.33.2 (2026-11-15)
+
+### 🧱 Updated Dependencies
+
+- Updated @lde/pipeline to 0.50.2
+
+## 0.33.1 (2026-11-14)
+
+### 🧱 Updated Dependencies
+
+- Updated @lde/pipeline to 0.50.1
+
+## 0.33.0 (2026-11-14)
+
+### 🧱 Updated Dependencies
+
+- Updated @lde/pipeline to 0.50.0
+
+## 0.32.0 (2026-11-13)
+
+### 🧱 Updated Dependencies
+
+- Updated @lde/pipeline to 0.49.0
+
+## 0.31.0 (2026-11-13)
+
+### 🧱 Updated Dependencies
+
+- Updated @lde/pipeline to 0.48.0
+
 ## 0.30.0 (2026-11-11)
 
 ### 🧱 Updated Dependencies

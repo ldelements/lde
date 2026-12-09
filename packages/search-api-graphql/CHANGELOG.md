@@ -1,3 +1,450 @@
+## 0.57.1 (2026-12-06)
+
+### 🧱 Updated Dependencies
+
+- Updated @lde/search to 0.52.1
+
+## 0.57.0 (2026-12-02)
+
+### 🚀 Features
+
+- ⚠️  **search:** take a single character as a facet query ([#1135](https://github.com/ldelements/lde/pull/1135))
+
+### ⚠️  Breaking Changes
+
+- **search:** take a single character as a facet query  ([#1135](https://github.com/ldelements/lde/pull/1135))
+  MIN_FACET_QUERY_LENGTH is removed, and facetQueryText returns any
+  non-blank text: a query of one or two characters now filters a facet’s values instead of
+  being ignored.
+  * fix(search-typesense): expand a facet query’s prefix fully under free text
+  - Widen a reference facet’s candidate search always: it only picks candidates,
+    which step two counts over the hits
+  - Treat text without a letter or digit as no facet query, so a typed “-” leaves
+    the facet as it was instead of emptying it
+  - State in the docs which facets match one letter within the current results,
+    and which pick the most relevant matches across their target types"
+  M	docs/reference/search-api-graphql.md
+  M	docs/reference/search-typesense.md
+  M	docs/reference/search.md
+  M	packages/search-api-graphql/src/build-schema.ts
+  M	packages/search-api-graphql/test/__snapshots__/generator-stability.test.ts.snap
+  M	packages/search-api-graphql/test/build-schema.test.ts
+  M	packages/search-api-graphql/test/query-cost.test.ts
+  M	packages/search-typesense/src/query-compiler.ts
+  M	packages/search-typesense/src/search.ts
+  M	packages/search-typesense/test/facet-query.integration.test.ts
+  M	packages/search-typesense/test/facet-query.test.ts
+  M	packages/search/src/index.ts
+  M	packages/search/src/query.ts
+  M	packages/search/src/testing.ts
+  M	packages/search/test/facet-queries.test.ts
+
+### 🧱 Updated Dependencies
+
+- Updated @lde/search to 0.52.0
+
+## 0.56.2 (2026-12-02)
+
+### 🧱 Updated Dependencies
+
+- Updated @lde/search to 0.51.2
+
+## 0.56.1 (2026-11-29)
+
+### 🚀 Features
+
+- **search:** let a search field be declared deprecated ([#1118](https://github.com/ldelements/lde/pull/1118))
+
+### 🧱 Updated Dependencies
+
+- Updated @lde/search to 0.51.1
+
+## 0.56.0 (2026-11-29)
+
+### 🧱 Updated Dependencies
+
+- Updated @lde/search to 0.51.0
+
+## 0.55.2 (2026-11-26)
+
+### 🧱 Updated Dependencies
+
+- Updated @lde/search to 0.50.2
+
+## 0.55.1 (2026-11-20)
+
+### 🚀 Features
+
+- **search:** search the target types for a facet whose documents store no labels ([#1112](https://github.com/ldelements/lde/pull/1112))
+
+### 🧱 Updated Dependencies
+
+- Updated @lde/search to 0.50.1
+
+## 0.55.0 (2026-11-20)
+
+### 🩹 Fixes
+
+- ⚠️  **search-api-graphql:** serve a range bucket’s bounds in the type its field’s range filter takes ([#1078](https://github.com/ldelements/lde/pull/1078))
+
+### ⚠️  Breaking Changes
+
+- **search-api-graphql:** serve a range bucket’s bounds in the type its field’s range filter takes  ([#1078](https://github.com/ldelements/lde/pull/1078))
+  RangeBucket is gone. A binned integer facet’s buckets are
+  IntRangeBucket (min/max: Int) and a binned number facet’s are FloatRangeBucket
+  (min/max: Float); rename RangeBucket in fragments and client types accordingly.
+  * fix(search-api-graphql): say a number bin is half-open where the range filter is inclusive
+  A number bin’s max is exclusive, so the filter built from its bounds also matches values on the
+  edge; the comment and docs claimed it fed straight back into the filter that selects it. Folds the
+  per-kind prefix, extent and bin type into one record, and tests that binned integer and fractional
+  number facets resolve.
+  * fix(search-api-graphql)!: reject an integer bin bound that Int cannot hold
+  IntRangeBucket serves an integer bin’s bounds as GraphQL Int, which is 32-bit and whole, so a
+  fractional bound or one outside the signed 32-bit range errored the whole facet at query time.
+  Building the schema now fails on such a bound instead.
+  BREAKING CHANGE: buildGraphQLSchema throws for an integer field whose facetRanges has a
+  fractional or out-of-range bound; declare the field as number or fix the bound.
+  * docs(search-api-graphql): say integer bins are half-open too, and only they
+  - Drop “half-open” from the lead-in on binned buckets: a date bin is inclusive
+  - Name integer bins next to number bins where a bin’s exclusive max is explained
+  - Test a bin’s max bound, and a binned field that also counts its presence"
+  M	docs/reference/search-api-graphql.md
+  M	packages/search-api-graphql/src/build-schema.ts
+  M	packages/search-api-graphql/test/build-schema.test.ts
+  M	packages/search-api-graphql/vite.config.ts
+
+## 0.54.0 (2026-11-20)
+
+### 🩹 Fixes
+
+- ⚠️  **search:** select a reference facet query’s matches by the labels its documents carry ([#1109](https://github.com/ldelements/lde/pull/1109))
+
+### ⚠️  Breaking Changes
+
+- **search:** select a reference facet query’s matches by the labels its documents carry  ([#1109](https://github.com/ldelements/lde/pull/1109))
+  a facet query on a reference matches the labels its documents store, not
+  the target type’s free-text search, so alternate names and labels only enrichment supplies no
+  longer find a value. Reindex every collection (rebuild an in-place one) before facet queries
+  find anything. isQueryableFacet refuses inline-reference identity facets, faceted leaves and
+  derived-label sources, so their GraphQL facets lose the query argument.
+  maxFacetQueryCandidates caps the matching values step one returns instead of the referents
+  per target type. referentHopFields takes the schema; facetQueryCostExtensions drops targets.
+  * fix(search): match typed punctuation and every node’s labels in a facet query
+  - Split a facet query’s text into words as the label-match companion stores them, so a label
+    typed as shown matches; text with no word in it matches nothing
+  - Merge the labels of every local-lookup endpoint keyed to one id, not only the first’s
+  - Read and transform referents’ labels for a facet only on the root type’s own references,
+    the only place the companion is written
+  - Describe matching on the documents’ labels in the facetQueries JSDoc and GraphQL argument
+  - Let the engine contract check a reference facet query by what matches, and give the
+    Typesense fixture’s publisher a path so the contract exercises one"
+  A	docs/decisions/0043-select-a-reference-facets-matches-by-the-labels-its-documents-carry.md
+  M	docs/reference/search-api-graphql.md
+  M	docs/reference/search-pipeline.md
+  M	docs/reference/search-typesense.md
+  M	docs/reference/search.md
+  M	packages/search-api-graphql/src/build-schema.ts
+  M	packages/search-api-graphql/src/query-cost.ts
+  M	packages/search-api-graphql/test/build-schema.test.ts
+  M	packages/search-api-graphql/test/handler.test.ts
+  M	packages/search-api-graphql/test/query-cost.test.ts
+  M	packages/search-pipeline/src/extraction.ts
+  M	packages/search-pipeline/src/search-stages.ts
+  M	packages/search-pipeline/test/extraction.test.ts
+  M	packages/search-pipeline/test/registry-extraction.integration.test.ts
+  M	packages/search-typesense/src/collection-definition.ts
+  M	packages/search-typesense/src/in-place-rebuild.ts
+  M	packages/search-typesense/src/query-compiler.ts
+  M	packages/search-typesense/src/search.ts
+  M	packages/search-typesense/test/facet-policy.test.ts
+  M	packages/search-typesense/test/facet-query.integration.test.ts
+  M	packages/search-typesense/test/facet-query.test.ts
+  M	packages/search-typesense/test/identity-facet.integration.test.ts
+  M	packages/search-typesense/test/polymorphic-lookup.test.ts
+  M	packages/search-typesense/test/search-engine.test.ts
+  M	packages/search/src/adapter.ts
+  A	packages/search/src/label-match.ts
+  M	packages/search/src/project.ts
+  M	packages/search/src/query.ts
+  M	packages/search/src/schema.ts
+  M	packages/search/src/testing.ts
+  M	packages/search/test/facet-queries.test.ts
+  A	packages/search/test/label-match.test.ts
+  M	packages/search/test/polymorphic-lookup.test.ts
+  M	packages/search/test/project.test.ts
+
+### 🧱 Updated Dependencies
+
+- Updated @lde/search to 0.50.0
+
+## 0.53.1 (2026-11-17)
+
+### 🚀 Features
+
+- **search-api-graphql:** search within a facet’s values ([#1100](https://github.com/ldelements/lde/pull/1100))
+
+### 🧱 Updated Dependencies
+
+- Updated @lde/search to 0.49.1
+
+## 0.53.0 (2026-11-17)
+
+### 🚀 Features
+
+- ⚠️  **search:** filter and facet a root document on whether a referent’s leaf has a value ([#1101](https://github.com/ldelements/lde/pull/1101))
+
+### ⚠️  Breaking Changes
+
+- **search:** filter and facet a root document on whether a referent’s leaf has a value  ([#1101](https://github.com/ldelements/lde/pull/1101))
+  GraphQL facet objects are renamed and reshaped. The
+  ‹Type›‹Reference›Facets and ‹Type›‹Field›Facets objects become
+  ‹Type›‹Field›Facet, and a presence leaf’s ‹…›‹Leaf›Facets becomes
+  ‹Type›‹Field›‹Leaf›Facet. A field whose facet also counts its presence or a
+  leaf is served as ‹Type›‹Field›Facet { buckets totalValues exists ‹leaf› }
+  instead of IRIFacet or ValueFacet; select its buckets as
+  facetField(limit) { buckets { … } }. A reference counting faceted or presence
+  leaves takes ‹Type›‹Field›Filter, with ‹Type›‹Field›Where, instead of
+  ‹Edge›Filter or ‹Target›Filter, and ‹Edge›JoinedFilter becomes
+  ‹Type›‹Field›JoinedFilter; variables typed with the old names stop
+  validating, and adding leaves to a reference later changes its filter type
+  the same way. In @lde/search, PhysicalFields.leafExists covers a lookup’s
+  presence leaves too, PresenceCriterion takes an optional leaf, and the
+  SearchTypeIssue reasons presence-with-facetable, presence-leaves-not-inline,
+  presence-leaves-with-facetable and presence-leaf-faceted are gone, replaced
+  by presence-leaves-on-id-only, presence-leaves-with-several-targets,
+  presence-leaves-with-joinable, presence-leaves-with-literal,
+  presence-leaf-reserved-name and presence-leaf-without-path. A target type’s
+  transform also receives referents seeded as <referent> rdf:type <class>."
+  M	AGENTS.md
+  M	docs/decisions/0040-filter-and-facet-a-field-on-whether-it-has-a-value.md
+  M	docs/decisions/0041-filter-and-facet-a-root-document-on-whether-an-entrys-leaf-has-a-value.md
+  A	docs/decisions/0042-count-a-referents-leaf-and-a-fields-facets-in-one-object.md
+  M	docs/reference/search-api-graphql.md
+  M	docs/reference/search-pipeline.md
+  M	docs/reference/search-typesense.md
+  M	docs/reference/search.md
+  M	package-lock.json
+  M	packages/search-api-graphql/src/build-schema.ts
+  M	packages/search-api-graphql/test/faceted-leaves.test.ts
+  M	packages/search-api-graphql/test/leaf-presence.test.ts
+  A	packages/search-api-graphql/test/lookup-presence.test.ts
+  M	packages/search-api-graphql/test/presence.test.ts
+  M	packages/search-api-graphql/test/query-cost.test.ts
+  M	packages/search-api-graphql/vite.config.ts
+  M	packages/search-pipeline/package.json
+  M	packages/search-pipeline/src/extraction.ts
+  M	packages/search-pipeline/src/search-stages.ts
+  M	packages/search-pipeline/test/extraction.test.ts
+  A	packages/search-pipeline/test/fixtures/lookup-presence-sample.ttl
+  A	packages/search-pipeline/test/lookup-presence.integration.test.ts
+  M	packages/search-typesense/src/query-compiler.ts
+  A	packages/search-typesense/test/lookup-presence.integration.test.ts
+  M	packages/search-typesense/test/query-compiler.test.ts
+  M	packages/search-typesense/vite.config.ts
+  M	packages/search/src/project.ts
+  M	packages/search/src/query.ts
+  M	packages/search/src/schema.ts
+  M	packages/search/test/faceted-leaves.test.ts
+  M	packages/search/test/leaf-presence.test.ts
+  A	packages/search/test/lookup-presence.test.ts
+  M	packages/search/test/presence.test.ts
+
+### 🧱 Updated Dependencies
+
+- Updated @lde/search to 0.49.0
+
+## 0.52.0 (2026-11-16)
+
+### 🚀 Features
+
+- ⚠️  **search:** filter and facet a root document on whether an entry’s leaf has a value ([#1099](https://github.com/ldelements/lde/pull/1099), [#1097](https://github.com/ldelements/lde/issues/1097))
+
+### ⚠️  Breaking Changes
+
+- **search:** filter and facet a root document on whether an entry’s leaf has a value  ([#1099](https://github.com/ldelements/lde/pull/1099), [#1097](https://github.com/ldelements/lde/issues/1097))
+  `PhysicalFields` gains a required `leafExists` member, so code constructing a `PhysicalFields` must supply it. An engine adapter must declare each leaf boolean and compile a one-condition `exists` weld against it. A type whose inline reference declares presence leaves is reached through a join by `‹Type›JoinedWhere`, and that reference by `‹RefType›JoinedFilter`, without `exists`.
+  ---"
+  M	docs/decisions/0036-facet-a-root-document-on-its-entries-leaves.md
+  R095	docs/decisions/0038-filter-and-facet-a-field-on-whether-it-has-a-value.md	docs/decisions/0040-filter-and-facet-a-field-on-whether-it-has-a-value.md
+  A	docs/decisions/0041-filter-and-facet-a-root-document-on-whether-an-entrys-leaf-has-a-value.md
+  M	docs/reference/search-api-graphql.md
+  M	docs/reference/search-typesense.md
+  M	docs/reference/search.md
+  M	packages/search-api-graphql/src/build-schema.ts
+  A	packages/search-api-graphql/test/leaf-presence.test.ts
+  M	packages/search-api-graphql/vite.config.ts
+  M	packages/search-typesense/src/collection-definition.ts
+  M	packages/search-typesense/src/query-compiler.ts
+  M	packages/search-typesense/src/search.ts
+  A	packages/search-typesense/test/leaf-presence.integration.test.ts
+  M	packages/search-typesense/test/query-compiler.test.ts
+  M	packages/search-typesense/vite.config.ts
+  M	packages/search/src/engine.ts
+  M	packages/search/src/project.ts
+  M	packages/search/src/query.ts
+  M	packages/search/src/schema.ts
+  A	packages/search/test/leaf-presence.test.ts
+  M	packages/search/test/presence.test.ts
+  M	packages/search/test/schema.test.ts
+
+### 🧱 Updated Dependencies
+
+- Updated @lde/search to 0.48.0
+
+## 0.51.0 (2026-11-16)
+
+### 🧱 Updated Dependencies
+
+- Updated @lde/search to 0.47.0
+
+## 0.50.1 (2026-11-16)
+
+### 🧱 Updated Dependencies
+
+- Updated @lde/search to 0.46.1
+
+## 0.50.0 (2026-11-16)
+
+### 🚀 Features
+
+- ⚠️  **search:** filter and facet a field on whether it has a value ([#1095](https://github.com/ldelements/lde/pull/1095))
+
+### ⚠️  Breaking Changes
+
+- **search:** filter and facet a field on whether it has a value  ([#1095](https://github.com/ldelements/lde/pull/1095))
+  `Criterion` gains `PresenceCriterion` (`{ field, exists }`), `FilterOperator` gains `'exists'` and `PhysicalFields` gains a required `exists`. An engine adapter must compile an `exists` criterion against `PhysicalFields.exists`, declare that companion, and set `is` on presence buckets; an exhaustive switch over `Criterion` or `FilterOperator` needs the new case. In GraphQL, a type declaring presence is reached through a join by `‹Type›JoinedWhere` instead of `‹Type›Where`, and a filterable field declaring presence takes `‹Filter›OrExists` instead of its old filter type, so variables typed with the old names stop validating. Collections built before this lack the companion, so a schema declaring `presence` needs a full rebuild; the in-place check refuses to run over them.
+  ---"
+  M	docs/decisions/0036-facet-a-root-document-on-its-entries-leaves.md
+  A	docs/decisions/0038-filter-and-facet-a-field-on-whether-it-has-a-value.md
+  M	docs/reference/search-api-graphql.md
+  M	docs/reference/search-typesense.md
+  M	docs/reference/search.md
+  M	packages/search-api-graphql/src/build-schema.ts
+  A	packages/search-api-graphql/test/presence.test.ts
+  M	packages/search-api-graphql/vite.config.ts
+  M	packages/search-typesense/src/collection-definition.ts
+  M	packages/search-typesense/src/in-place-rebuild.ts
+  M	packages/search-typesense/src/query-compiler.ts
+  M	packages/search-typesense/src/search.ts
+  A	packages/search-typesense/test/presence.integration.test.ts
+  M	packages/search-typesense/test/query-compiler.test.ts
+  M	packages/search-typesense/vite.config.ts
+  M	packages/search/src/adapter.ts
+  M	packages/search/src/engine.ts
+  M	packages/search/src/index.ts
+  M	packages/search/src/project.ts
+  M	packages/search/src/query.ts
+  M	packages/search/src/schema.ts
+  M	packages/search/src/testing.ts
+  A	packages/search/test/presence.test.ts
+
+### 🧱 Updated Dependencies
+
+- Updated @lde/search to 0.46.0
+
+## 0.49.0 (2026-11-16)
+
+### 🧱 Updated Dependencies
+
+- Updated @lde/search to 0.45.0
+
+## 0.48.0 (2026-11-16)
+
+### 🚀 Features
+
+- ⚠️  **search-api-graphql:** let a client cap each facet and see its total number of values ([#1092](https://github.com/ldelements/lde/pull/1092))
+
+### ⚠️  Breaking Changes
+
+- **search-api-graphql:** let a client cap each facet and see its total number of values  ([#1092](https://github.com/ldelements/lde/pull/1092))
+  a non-boolean value facet is an object instead of a bucket list.
+  Before: facets { creator { value count } }
+  After: facets { creator(limit: 50) { buckets { value count } totalValues } }
+  Boolean and range facets are unchanged."
+  M	docs/guide/build-a-search-api.md
+  M	docs/reference/search-api-graphql.md
+  M	docs/reference/search-typesense.md
+  M	docs/reference/search.md
+  M	packages/search-api-graphql/src/build-schema.ts
+  M	packages/search-api-graphql/src/facet-batch.ts
+  M	packages/search-api-graphql/test/__snapshots__/generator-stability.test.ts.snap
+  M	packages/search-api-graphql/test/build-schema.test.ts
+  M	packages/search-api-graphql/test/faceted-leaves.test.ts
+  M	packages/search-api-graphql/test/handler.test.ts
+  M	packages/search-api-graphql/test/query-cost.test.ts
+  M	packages/search-api-graphql/vite.config.ts
+  M	packages/search-typesense/src/query-compiler.ts
+  M	packages/search-typesense/src/search.ts
+  M	packages/search-typesense/test/parse-response.test.ts
+  M	packages/search-typesense/test/query-compiler.test.ts
+  M	packages/search-typesense/test/search-engine.test.ts
+  M	packages/search-typesense/test/skip-own-filter.test.ts
+  M	packages/search-typesense/vite.config.ts
+  M	packages/search/src/engine.ts
+  M	packages/search/src/query.ts
+  M	packages/search/src/testing.ts
+  M	packages/search/test/facet-searches.test.ts
+
+### 🧱 Updated Dependencies
+
+- Updated @lde/search to 0.44.0
+
+## 0.47.0 (2026-11-15)
+
+### 🧱 Updated Dependencies
+
+- Updated @lde/search to 0.43.0
+
+## 0.46.1 (2026-11-13)
+
+### 🩹 Fixes
+
+- **search-api-graphql:** describe a filter without ids as a condition on one entry ([#1070](https://github.com/ldelements/lde/pull/1070))
+
+## 0.46.0 (2026-11-13)
+
+### 🚀 Features
+
+- ⚠️  **search:** filter and facet an identity on its nested leaf ([#1068](https://github.com/ldelements/lde/pull/1068))
+
+### ⚠️  Breaking Changes
+
+- **search:** filter and facet an identity on its nested leaf  ([#1068](https://github.com/ldelements/lde/pull/1068))
+  an inline reference’s identity no longer writes ${name}_id;
+  filters and facets read its nested leaf, so every deployment with an identity
+  needs a full reindex (the in-place rebuild refuses the old collection). The
+  field an identity names must be filterable, and can no longer be an array. The
+  narrowed facet companion is renamed to ${name}_facet."
+  M	docs/decisions/0024-carry-data-on-a-reference-edge.md
+  A	docs/decisions/0037-filter-and-facet-an-identity-on-its-nested-leaf.md
+  M	docs/reference/search-api-graphql.md
+  M	docs/reference/search-typesense.md
+  M	docs/reference/search.md
+  M	packages/search-api-graphql/src/build-schema.ts
+  M	packages/search-pipeline/test/extraction-roundtrip.integration.test.ts
+  M	packages/search-pipeline/test/extraction.test.ts
+  M	packages/search-pipeline/test/nested-fanout.integration.test.ts
+  M	packages/search-typesense/src/collection-definition.ts
+  M	packages/search-typesense/src/documents.ts
+  M	packages/search-typesense/src/in-place-rebuild.ts
+  M	packages/search-typesense/src/query-compiler.ts
+  M	packages/search-typesense/src/search.ts
+  A	packages/search-typesense/test/identity-facet.integration.test.ts
+  M	packages/search-typesense/test/polymorphic-lookup.test.ts
+  M	packages/search-typesense/test/qualified-lookup.test.ts
+  M	packages/search-typesense/test/qualified-relation.test.ts
+  M	packages/search-typesense/vite.config.ts
+  M	packages/search/src/project.ts
+  M	packages/search/src/schema.ts
+  M	packages/search/test/literal-referent.test.ts
+  M	packages/search/test/polymorphic-lookup.test.ts
+  M	packages/search/test/qualified-relation.test.ts
+  M	packages/search/test/schema.test.ts
+
+### 🧱 Updated Dependencies
+
+- Updated @lde/search to 0.42.0
+
 ## 0.45.3 (2026-11-11)
 
 ### 🚀 Features

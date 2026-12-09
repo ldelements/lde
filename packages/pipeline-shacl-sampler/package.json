@@ -1,6 +1,6 @@
 {
   "name": "@lde/pipeline-shacl-sampler",
-  "version": "0.21.0",
+  "version": "0.26.1",
   "description": "Per-class sampling stages for @lde/pipeline, derived from SHACL shapes",
   "repository": {
     "url": "git+https://github.com/ldelements/lde.git",
@@ -26,13 +26,13 @@
   ],
   "dependencies": {
     "@rdfjs/types": "^2.0.1",
-    "@tpluscode/rdf-ns-builders": "^5.0.0",
+    "@tpluscode/rdf-ns-builders": "^7.0.0",
     "n3": "^2.13.12",
     "rdf-dereference": "^5.0.0",
     "tslib": "^2.3.0"
   },
   "peerDependencies": {
     "@lde/dataset": "^0.10.1",
-    "@lde/pipeline": "^0.47.0"
+    "@lde/pipeline": "^0.52.1"
   }
 }

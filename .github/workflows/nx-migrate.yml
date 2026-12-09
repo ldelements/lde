@@ -30,8 +30,26 @@ jobs:
           npx nx migrate latest
           git diff --quiet -- package.json || echo "updated=true" >> "$GITHUB_OUTPUT"
 
+      # nx migrate bumps nx and every @nx/* package in package.json, but the
+      # lockfile still holds the old versions, and those pin each other as
+      # exact peers (@nx/web 24.0.7 wants @nx/vite 24.0.7, and so on). npm
+      # updates a locked tree by moving one package at a time, and every such
+      # step breaks one of those pins, so npm install fails with ERESOLVE.
+      # Naming all packages in npm install or npm update does not help.
+      #
+      # Delete only the nx and @nx/* entries (top-level and nested) from the
+      # lockfile, so npm resolves the whole family afresh at the new version,
+      # while every other package stays as locked.
+      #
+      # Not --legacy-peer-deps: it gets past the error, but turns off peer
+      # resolution for the whole tree, so the lockfile drifts from what a
+      # plain npm ci installs.
       - if: steps.migrate.outputs.updated == 'true'
-        run: npm install
+        run: |
+          jq '.packages |= with_entries(select(.key | test("(^|/)node_modules/(nx|@nx/[^/]+)$") | not))' \
+            package-lock.json > "$RUNNER_TEMP/package-lock.json"
+          mv "$RUNNER_TEMP/package-lock.json" package-lock.json
+          npm install
 
       - if: steps.migrate.outputs.updated == 'true' && hashFiles('migrations.json') != ''
         run: npx nx migrate --run-migrations | tee "$RUNNER_TEMP/migrate.log"
@@ -50,6 +68,7 @@ jobs:
           for prompt in $prompts; do
             printf '\n<details><summary>Apply before merging: <code>%s</code></summary>\n\n%s\n\n</details>\n' "$prompt" "$(cat "$prompt")" >> "$body"
           done
+          [ -z "$prompts" ] && echo "agent_prompts=false" >> "$GITHUB_OUTPUT"
           rm -rf migrations.json tools/ai-migrations
 
       - id: app-token
@@ -61,7 +80,8 @@ jobs:
 
       # A fixed branch keeps a single migration PR open: each run updates it
       # on top of main instead of opening another.
-      - uses: peter-evans/create-pull-request@v8
+      - id: pr
+        uses: peter-evans/create-pull-request@v8
         if: steps.migrate.outputs.updated == 'true'
         with:
           token: ${{ steps.app-token.outputs.token }}
@@ -70,3 +90,12 @@ jobs:
           commit-message: 'build(deps): migrate Nx to ${{ steps.describe.outputs.version }}'
           title: 'build(deps): migrate Nx to ${{ steps.describe.outputs.version }}'
           body-path: ${{ runner.temp }}/pr-body.md
+
+      # Merge once the required checks pass, like Dependabot PRs. Agent-driven
+      # migrations still need a human to apply their prompts, so leave those
+      # PRs open.
+      - if: steps.pr.outputs.pull-request-number != '' && steps.describe.outputs.agent_prompts == 'false'
+        run: gh pr merge --auto --squash "$PR_NUMBER"
+        env:
+          PR_NUMBER: ${{ steps.pr.outputs.pull-request-number }}
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}

@@ -33,6 +33,6 @@
     "tslib": "^2.3.0"
   },
   "devDependencies": {
-    "testcontainers": "^12.1.0"
+    "testcontainers": "^12.2.2"
   }
 }

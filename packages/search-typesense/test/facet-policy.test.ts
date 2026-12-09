@@ -276,6 +276,10 @@ describe('facet policy end to end (integration)', () => {
     <https://b/work/4> <urn:lde:CreativeWork/title> "The other Kessel" .
     <https://b/work/4> <urn:lde:CreativeWork/locationCreated> <${OTHER_KESSEL}> .
     <${VENLO_NODE}> <urn:lde:Place/_sameAs> <${VENLO}> .
+    <${VENLO_NODE}> <urn:lde:Place/name> "Venlo" .
+    <${KESSEL}> <urn:lde:Place/name> "Kessel" .
+    <${KESSEL_CENTRUM}> <urn:lde:Place/name> "Kessel-Centrum" .
+    <${OTHER_KESSEL}> <urn:lde:Place/name> "Kessel" .
   `;
 
   async function project(
@@ -378,6 +382,32 @@ describe('facet policy end to end (integration)', () => {
     expect(outcome.facets.locationCreated?.buckets).toEqual([
       { value: VENLO, count: 1, label: { und: ['Venlo'] } },
       { value: KESSEL, count: 1, label: { und: ['Kessel'] } },
+    ]);
+  });
+
+  it('leaves a value the policy keeps out of the facet out of a facet query too', async () => {
+    // Every Kessel matches “kes” by the label its work carries, but the
+    // policy admits none of them as a bucket.
+    const [kessel, venlo] = await engine.searchFacets(work, [
+      {
+        ...baseQuery,
+        limit: 0,
+        facets: ['locationCreated'],
+        facetQueries: { locationCreated: 'kes' },
+      },
+      {
+        ...baseQuery,
+        limit: 0,
+        facets: ['locationCreated'],
+        facetQueries: { locationCreated: 'ven' },
+      },
+    ]);
+    if ('error' in kessel || 'error' in venlo) {
+      throw new Error('Expected facets outcomes.');
+    }
+    expect(kessel.facets.locationCreated?.buckets).toEqual([]);
+    expect(venlo.facets.locationCreated?.buckets).toEqual([
+      { value: VENLO, count: 1, label: { und: ['Venlo'] } },
     ]);
   });
 

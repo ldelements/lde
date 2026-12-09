@@ -1,12 +1,18 @@
 import { createReadStream } from 'node:fs';
+import { mkdir, rm, writeFile } from 'node:fs/promises';
+import { dirname } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { Dataset, Distribution } from '@lde/dataset';
-import type { HostLimiter } from '@lde/host-limiter';
+import {
+  createHostLimiter,
+  positiveIntOrDefault,
+  type HostLimiter,
+} from '@lde/host-limiter';
 import type { Quad } from '@rdfjs/types';
 import { StreamParser } from 'n3';
 import type { DatasetSelector } from './selector.js';
 import { Stage } from './stage.js';
-import type { QuadTransform } from './stage.js';
+import type { QuadTransform, SourceKind } from './stage.js';
 import { AsyncQueue } from './asyncQueue.js';
 import type {
   DatasetOutcome,
@@ -142,6 +148,13 @@ export interface PipelineOptions<Out = Quad> {
   distributionResolver?: DistributionResolver;
   chaining?: {
     stageOutputResolver: StageOutputResolver;
+    /**
+     * Where every chained stage writes its output, as N-Triples at
+     * `<outputDir>/<stage name>/<dataset>.nt`, for the next stage to query.
+     * The files stay after the run – including those a chain with
+     * `chainOutput: 'last'` leaves out of what it writes – so each step can be
+     * inspected; the next run of the dataset overwrites them.
+     */
     outputDir: string;
   };
   /** Reporter(s) handed every {@link PipelineEvent} of a run, in array order. */
@@ -173,17 +186,6 @@ export interface PipelineOptions<Out = Quad> {
    * once per dataset so state resets between datasets.
    */
   timeout?: () => TimeoutPolicy;
-  /**
-   * The limiter every stage’s readers run their queries on, keyed on the
-   * dataset’s IRI. Each dataset’s limit adapts to how its endpoint responds,
-   * up to the limiter’s per-host ceiling; see {@link SparqlConstructReader}.
-   *
-   * Pass the limiter you also give a resolver that loads the same backend –
-   * keyed on the dataset too – so the two share one limit.
-   *
-   * Left out, the readers share a default: `createHostLimiter(10, 10)`.
-   */
-  limiter?: HostLimiter;
 }
 
 /**
@@ -429,7 +431,13 @@ export class Pipeline<Out = Quad> {
   private readonly chaining?: PipelineOptions<Out>['chaining'];
   private readonly reporters: readonly Reporter[];
   private readonly timeoutFactory: () => TimeoutPolicy;
-  private readonly limiter?: HostLimiter;
+  /**
+   * The limiter every stage’s readers run their queries on, keyed on the
+   * endpoint, so each endpoint’s limit adapts to how it responds and carries
+   * over to the next dataset it serves; see {@link SparqlConstructReader}.
+   * Its ceiling is the highest `maxConcurrency` of any stage.
+   */
+  private readonly limiter: HostLimiter;
   private readonly provenanceStore?: ProvenanceStore;
   private readonly pipelineVersion?: string;
 
@@ -486,7 +494,13 @@ export class Pipeline<Out = Quad> {
     this.reporters = [options.reporter ?? []].flat();
     this.timeoutFactory =
       options.timeout ?? (() => new ConstantTimeoutPolicy(300_000));
-    this.limiter = options.limiter;
+    const ceiling = positiveIntOrDefault(
+      Math.max(
+        ...[...allStages(options.stages)].map((stage) => stage.maxConcurrency),
+      ),
+      10,
+    );
+    this.limiter = createHostLimiter(ceiling, ceiling);
     this.provenanceStore = options.provenanceStore;
     this.pipelineVersion = options.pipelineVersion;
   }
@@ -687,6 +701,9 @@ export class Pipeline<Out = Quad> {
         }),
     };
     let resolved;
+    // Whether the fallback source already took over, which leaves none for a
+    // stage failure to fall back to.
+    let tookOver = false;
     try {
       resolved = await this.distributionResolver.resolve(
         probed,
@@ -710,12 +727,36 @@ export class Pipeline<Out = Quad> {
           verdict: importOutcomeToVerdict(resolved.importFailed, fingerprint),
         });
       }
-      // Record the failure so a dataset whose source is unchanged is not
-      // re-imported every run; it is retried at the next fingerprint change or
-      // version rotation.
-      await this.recordOutcome(runId, dataset, fingerprint, 'failed');
-      skip({ code: 'noDistributionAvailable', message: resolved.message });
-      return;
+      // A source that failed to resolve gives way to the next listed one: an
+      // endpoint after a dump that could not be imported.
+      let fallback: ResolvedDistribution | NoDistributionAvailable | undefined;
+      try {
+        fallback = await this.distributionResolver.resolveFallback?.(
+          probed,
+          importCallbacks,
+        );
+      } catch (error) {
+        skipOnError('resolveFailed', 'Distribution resolution failed', error);
+        return;
+      }
+      if (!(fallback instanceof ResolvedDistribution)) {
+        // Record the failure so a dataset whose source is unchanged is not
+        // re-imported every run; it is retried at the next fingerprint change
+        // or version rotation.
+        await this.recordOutcome(runId, dataset, fingerprint, 'failed');
+        skip({ code: 'noDistributionAvailable', message: resolved.message });
+        return;
+      }
+      // The dataset is recorded under the fingerprint of the source that took
+      // over – null for an endpoint, so the next run retries the import.
+      resolved = fallback;
+      tookOver = true;
+      fingerprint = probed.fallback
+        ? sourceFingerprint(
+            probed.fallback.distribution,
+            probed.fallback.probeResult,
+          )
+        : null;
     }
 
     this.reportSelectedDistribution(runId, dataset, resolved, fingerprint);
@@ -740,6 +781,7 @@ export class Pipeline<Out = Quad> {
       ({ stageFailed, unread } = await this.runStages(
         dataset,
         resolved.distribution,
+        sourceKindOf(resolved),
         timeout,
         runWriter,
         context,
@@ -753,6 +795,7 @@ export class Pipeline<Out = Quad> {
       // imported dump has nowhere further to go.
       if (
         stageFailed &&
+        !tookOver &&
         resolved.imported === undefined &&
         this.distributionResolver.resolveFallback
       ) {
@@ -792,6 +835,7 @@ export class Pipeline<Out = Quad> {
             ({ stageFailed, unread } = await this.runStages(
               dataset,
               fallback.distribution,
+              sourceKindOf(fallback),
               timeout,
               runWriter,
               context,
@@ -934,7 +978,7 @@ export class Pipeline<Out = Quad> {
     dataset: Dataset,
   ): Promise<void> {
     const validators = new Set<Validator>();
-    for (const stage of this.collectStages(this.stages)) {
+    for (const stage of allStages(this.stages)) {
       if (stage.validator) validators.add(stage.validator);
     }
     for (const validator of validators) {
@@ -945,14 +989,6 @@ export class Pipeline<Out = Quad> {
 
   // Walks every stage and sub-stage to collect validators; it reads only
   // `validator`/`stages`, never output, so it is agnostic to the item type.
-  private *collectStages(
-    stages: readonly Stage<unknown>[],
-  ): Iterable<Stage<unknown>> {
-    for (const stage of stages) {
-      yield stage;
-      if (stage.stages.length > 0) yield* this.collectStages(stage.stages);
-    }
-  }
 
   /**
    * The writer a stage's merged output is written through: the open run
@@ -1026,6 +1062,7 @@ export class Pipeline<Out = Quad> {
   private async runStages(
     dataset: Dataset,
     distribution: Distribution,
+    source: SourceKind,
     timeout: TimeoutPolicy,
     runWriter: RunWriter<Out>,
     context: RunContext,
@@ -1038,6 +1075,7 @@ export class Pipeline<Out = Quad> {
           await this.runChain(
             dataset,
             distribution,
+            source,
             stage,
             runWriter,
             context,
@@ -1050,6 +1088,7 @@ export class Pipeline<Out = Quad> {
             distribution,
             stage,
             this.stageWriter(runWriter, stage.name),
+            source,
             timeout,
             unread,
           );
@@ -1063,8 +1102,8 @@ export class Pipeline<Out = Quad> {
   }
 
   /**
-   * Run a stage with reporting and return whether it was supported.
-   * Returns `true` if the stage produced results, `false` if NotSupported.
+   * Run a stage with reporting. Returns the {@link NotSupported} reason when
+   * the stage was skipped, and nothing when it ran.
    */
   private async runStage<Item>(
     runId: string,
@@ -1072,9 +1111,10 @@ export class Pipeline<Out = Quad> {
     distribution: Distribution,
     stage: Stage<Item>,
     writer: DatasetWriter<Item>,
+    source: SourceKind,
     timeout?: TimeoutPolicy,
     unread?: UnreadValueTally,
-  ): Promise<boolean> {
+  ): Promise<NotSupported | undefined> {
     this.report(runId, { type: 'stageStart', dataset, stage: stage.name });
     const stageStart = Date.now();
 
@@ -1083,6 +1123,7 @@ export class Pipeline<Out = Quad> {
     let summary: StageSummary | undefined;
 
     const result = await stage.run(dataset, distribution, writer, {
+      source,
       onProgress: (items, quads) => {
         itemsProcessed = items;
         quadsGenerated = quads;
@@ -1127,7 +1168,7 @@ export class Pipeline<Out = Quad> {
           message: result.message,
         },
       });
-      return false;
+      return result;
     }
 
     this.report(runId, {
@@ -1139,28 +1180,33 @@ export class Pipeline<Out = Quad> {
       durationMs: Date.now() - stageStart,
       ...summary,
     });
-
-    return true;
+    return undefined;
   }
 
-  /** Run a stage in chained mode, throwing if the stage is not supported. */
+  /**
+   * Run a stage in chained mode. A stage whose item selector selects nothing
+   * produced empty output, which the next stage can still read; any other
+   * NotSupported throws, because the chain cannot continue without the stage.
+   */
   private async runChainedStage<Item>(
     runId: string,
     dataset: Dataset,
     distribution: Distribution,
     stage: Stage<Item>,
     writer: DatasetWriter<Item>,
+    source: SourceKind,
     timeout?: TimeoutPolicy,
   ): Promise<void> {
-    const supported = await this.runStage(
+    const skipped = await this.runStage(
       runId,
       dataset,
       distribution,
       stage,
       writer,
+      source,
       timeout,
     );
-    if (!supported) {
+    if (skipped && !(skipped instanceof NoItemsSelected)) {
       throw new Error(
         `Stage '${stage.name}' returned NotSupported in chained mode`,
       );
@@ -1170,12 +1216,15 @@ export class Pipeline<Out = Quad> {
   private async runChain(
     dataset: Dataset,
     distribution: Distribution,
+    source: SourceKind,
     stage: Stage<Out>,
     runWriter: RunWriter<Out>,
     context: RunContext,
     timeout?: TimeoutPolicy,
   ): Promise<void> {
     const { stageOutputResolver, outputDir } = this.chaining!;
+    // Scratch files of every stage in the chain, in order; `chainOutput`
+    // decides which of them reach the writers.
     const outputFiles: string[] = [];
 
     // Chaining is a quad-only concern: every stage in a chain writes N-Triples
@@ -1187,11 +1236,16 @@ export class Pipeline<Out = Quad> {
     const runScratchStage = async (
       chainedStage: Stage<Quad>,
       stageDistribution: Distribution,
+      stageSource: SourceKind,
     ): Promise<string> => {
       const scratchWriter = new FileWriter({
         outputDir: `${outputDir}/${chainedStage.name}`,
         format: 'n-triples',
       });
+      const outputPath = scratchWriter.getOutputPath(dataset);
+      // The FileWriter writes no file for empty output, so remove the previous
+      // run's file first: it must never stand in for this run's output.
+      await rm(outputPath, { force: true });
       const scratchRun = await scratchWriter.openRun(context);
       try {
         await this.runChainedStage(
@@ -1200,6 +1254,7 @@ export class Pipeline<Out = Quad> {
           stageDistribution,
           chainedStage,
           scratchRun,
+          stageSource,
           timeout,
         );
         await scratchRun.flush(dataset, 'success');
@@ -1208,7 +1263,11 @@ export class Pipeline<Out = Quad> {
         await scratchRun.abort(error);
         throw error;
       }
-      return scratchWriter.getOutputPath(dataset);
+      // A stage that produced nothing leaves an empty file, so the next stage
+      // and the writers read an empty graph rather than a missing file.
+      await mkdir(dirname(outputPath), { recursive: true });
+      await writeFile(outputPath, '', { flag: 'a' });
+      return outputPath;
     };
 
     try {
@@ -1216,15 +1275,19 @@ export class Pipeline<Out = Quad> {
       const parentOutput = await runScratchStage(
         stage as unknown as Stage<Quad>,
         distribution,
+        source,
       );
       outputFiles.push(parentOutput);
 
       // 2. Chain through children.
       let currentDistribution = await stageOutputResolver.resolve(parentOutput);
       for (let i = 0; i < stage.stages.length; i++) {
+        // A child reads its parent’s output, which the pipeline serves from
+        // a store of its own, as it does an imported dump.
         const childOutput = await runScratchStage(
           stage.stages[i],
           currentDistribution,
+          'dump',
         );
         outputFiles.push(childOutput);
 
@@ -1233,13 +1296,16 @@ export class Pipeline<Out = Quad> {
         }
       }
 
-      // 3. Concatenate all output files → the open run, applying the plugins'
-      // beforeStageWrite transforms once for the chain under the parent stage.
-      // The concatenation is quads (per the quad-only contract above), written
-      // to the `Out`-typed run writer – sound because chaining implies `Quad`.
+      // 3. Concatenate the output files `chainOutput` selects → the open run,
+      // applying the plugins' beforeStageWrite transforms once for the chain
+      // under the parent stage. The concatenation is quads (per the quad-only
+      // contract above), written to the `Out`-typed run writer – sound because
+      // chaining implies `Quad`.
+      const emitted =
+        stage.chainOutput === 'last' ? outputFiles.slice(-1) : outputFiles;
       await this.stageWriter(runWriter, stage.name).write(
         dataset,
-        this.readFiles(outputFiles) as unknown as AsyncIterable<Out>,
+        this.readFiles(emitted) as unknown as AsyncIterable<Out>,
       );
     } finally {
       await stageOutputResolver.cleanup();
@@ -1259,6 +1325,16 @@ export class Pipeline<Out = Quad> {
         stream.destroy();
       }
     }
+  }
+}
+
+/** Every stage, with the stages chained under it. */
+function* allStages(
+  stages: readonly Stage<unknown>[],
+): Iterable<Stage<unknown>> {
+  for (const stage of stages) {
+    yield stage;
+    yield* allStages(stage.stages);
   }
 }
 
@@ -1287,4 +1363,9 @@ function mapProbeResult(
     warnings: result.warnings,
     fingerprint,
   };
+}
+
+/** What kind of source a resolved distribution serves the stages. */
+function sourceKindOf(resolved: ResolvedDistribution): SourceKind {
+  return resolved.imported === undefined ? 'endpoint' : 'dump';
 }

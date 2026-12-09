@@ -10,6 +10,8 @@ export { probeResultsToQuads } from './report.js';
 
 export {
   ImportResolver,
+  distributionSourceOrders,
+  type DistributionSources,
   type ImportResolverOptions,
 } from './importResolver.js';
 

@@ -27,7 +27,7 @@ describe('buildSampleQuery', () => {
     ],
   };
 
-  it('contains no inner SELECT or LIMIT — sample selection is the ItemSelector’s job', () => {
+  it('contains no inner SELECT or LIMIT – sample selection is the ItemSelector’s job', () => {
     const query = buildSampleQuery(shape);
     expect(query).not.toMatch(/\bSELECT\b/);
     expect(query).not.toMatch(/\bLIMIT\b/);
@@ -59,6 +59,11 @@ describe('buildSubjectSelectorQuery', () => {
     const query = buildSubjectSelectorQuery({ targetClass });
     expect(query).toMatch(/SELECT DISTINCT \?s/);
     expect(query).not.toMatch(/\bLIMIT\b/);
+  });
+
+  it('orders the subjects so LIMIT/OFFSET pages neither skip nor repeat one', () => {
+    const query = buildSubjectSelectorQuery({ targetClass });
+    expect(query).toMatch(/\}\s*ORDER BY \?s$/);
   });
 
   it('emits the plain bound type pattern by default (no namespace aliases)', () => {
@@ -122,6 +127,30 @@ describe('buildSubjectSelectorQuery', () => {
     const minusIndex = query.indexOf('MINUS {');
     expect(typeIndex).toBeGreaterThanOrEqual(0);
     expect(minusIndex).toBeGreaterThan(typeIndex);
+  });
+
+  it('restricts to subjects that use one of the path’s variants when usingPath is given', () => {
+    const query = buildSubjectSelectorQuery({
+      targetClass,
+      usingPath: ['https://schema.org/creator', 'http://schema.org/creator'],
+    });
+    expect(query).toContain(
+      '{ ?s <https://schema.org/creator> [] } UNION { ?s <http://schema.org/creator> [] }',
+    );
+  });
+
+  it('leaves the WHERE clause free of a path pattern when no usingPath is given', () => {
+    const query = buildSubjectSelectorQuery({ targetClass });
+    expect(query).not.toContain('UNION');
+  });
+
+  it('rejects an unsafe IRI in usingPath', () => {
+    expect(() =>
+      buildSubjectSelectorQuery({
+        targetClass,
+        usingPath: ['https://schema.org/creator> } #'],
+      }),
+    ).toThrow();
   });
 
   it('leaves the WHERE clause free of MINUS when no excludeFilter is given', () => {

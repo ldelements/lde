@@ -112,6 +112,15 @@
     },
     {
       "path": "./packages/change-detection"
+    },
+    {
+      "path": "./packages/cql2"
+    },
+    {
+      "path": "./packages/date-normalization"
+    },
+    {
+      "path": "./packages/iiif-change-discovery-client"
     }
   ],
   "compilerOptions": {

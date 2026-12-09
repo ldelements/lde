@@ -1,5 +1,10 @@
 import { Dataset } from '@lde/dataset';
 import type { SearchCriteria } from '@lde/dataset-registry-client';
+import {
+  distributionSourceOrders,
+  type DistributionSources,
+} from '@lde/pipeline';
+import type { ExtractionTuning } from '@lde/search-pipeline';
 import { dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -37,6 +42,24 @@ export interface IndexerConfig {
    * the mounted schema when the pipeline is wired.
    */
   readonly restrictRoots: Readonly<Record<string, string>>;
+  /**
+   * Path of a JSON file holding the stored filters (`STORED_FILTERS_FILE`): a
+   * list of `{ "type", "value", "filter" }`, the filter in CQL2 JSON. Every
+   * document gets the value of each filter it matches, in its type’s field
+   * declared `from: 'matchedFilters'`. Unset, that field stays empty. The file
+   * is read and checked against the mounted schema when the pipeline is wired.
+   */
+  readonly storedFiltersPath?: string;
+  /**
+   * How each root type’s stage reads: roots per Extraction CONSTRUCT
+   * (`EXTRACTION_BATCH_SIZE`) and concurrent queries
+   * (`EXTRACTION_CONCURRENCY`) for every type, and either per type
+   * (`EXTRACTION_TUNING`, a JSON object keyed by {@link SearchType.name}, e.g.
+   * `{"CreativeWork":{"batchSize":200}}`). A batch size applies to dumps the
+   * indexer imported, 100 when unset; a live endpoint always takes 10 roots
+   * per query.
+   */
+  readonly extraction: ExtractionConfig;
   /** Local data to index besides what the registry selects, from the `file:`
    *  URLs in `DATASETS`: paths of files, each one dataset, and of directories,
    *  which end in `/`, with one dataset per RDF file. */
@@ -60,10 +83,18 @@ export interface IndexerConfig {
    *  (`PROVENANCE_FILE` + `PIPELINE_VERSION`). */
   readonly provenance?: ProvenanceConfig;
   /** The QLever import path (`QLEVER_MODE` + `QLEVER_IMAGE` +
-   *  `IMPORT_STRATEGY` + `DATA_DIR` + `QLEVER_MEMORY_MAX_SIZE`): import data dumps into a
+   *  `DISTRIBUTION_SOURCES` + `DATA_DIR` + `QLEVER_MEMORY_MAX_SIZE`): import data dumps into a
    *  pipeline-controlled QLever instead of relying on live SPARQL endpoints
    *  alone. */
   readonly qlever?: QleverConfig;
+}
+
+/** {@link IndexerConfig.extraction}. */
+export interface ExtractionConfig extends ExtractionTuning {
+  /** Overrides per root type, keyed by {@link SearchType.name}; empty when
+   *  unset. The names are validated against the mounted schema when the
+   *  pipeline is wired. */
+  readonly byType: Readonly<Record<string, ExtractionTuning>>;
 }
 
 /** Connection details of the Typesense node the indexer writes to. */
@@ -89,8 +120,11 @@ export interface ProvenanceConfig {
  * by `QLEVER_MODE`.
  */
 export type QleverConfig = {
-  /** When to import a data dump instead of querying a live endpoint. */
-  readonly strategy: 'sparql' | 'sparqlWithImportFallback' | 'import';
+  /** The sources to process a dataset from, in order of preference
+   *  (`DISTRIBUTION_SOURCES`, e.g. `dump,endpoint`): its live SPARQL
+   *  `endpoint`, or a data `dump` imported into QLever. Unset, the
+   *  `ImportResolver` default applies: the endpoint, then the dump. */
+  readonly sources?: DistributionSources;
   /** Directory for downloaded dumps and QLever index caches. */
   readonly dataDir: string;
   /**
@@ -125,12 +159,6 @@ const QLEVER_MODES = ['docker', 'remote'] as const;
 /** A size QLever’s `--memory-max-size` reads: a number and a unit, such as
  *  `8G`, `8 GB` or `512M`. */
 const MEMORY_SIZE = /^\d+(\.\d+)?\s?[kmgt]b?$/i;
-
-const IMPORT_STRATEGIES = [
-  'sparql',
-  'sparqlWithImportFallback',
-  'import',
-] as const;
 
 /**
  * Read the {@link IndexerConfig} from environment variables. Reports **all**
@@ -219,6 +247,9 @@ export function configFromEnvironment(
     registryRootTypes: names(environment['REGISTRY_ROOT_TYPES']),
     datasetCriteria,
     restrictRoots: restrictRootsFromEnvironment(environment, problems),
+    // An empty value, as a template renders an unset one, counts as unset.
+    storedFiltersPath: environment['STORED_FILTERS_FILE'] || undefined,
+    extraction: extractionFromEnvironment(environment, problems),
     localSources,
     typesense: {
       host: required('TYPESENSE_HOST'),
@@ -372,6 +403,95 @@ function restrictRootsFromEnvironment(
   return parsed as Record<string, string>;
 }
 
+/** `EXTRACTION_BATCH_SIZE`, `EXTRACTION_CONCURRENCY` and
+ *  `EXTRACTION_TUNING`. */
+function extractionFromEnvironment(
+  environment: Readonly<Record<string, string | undefined>>,
+  problems: string[],
+): ExtractionConfig {
+  // A JSON value must be a number; an environment variable is a string.
+  const positive = (name: string, value: unknown): number | undefined => {
+    if (value === undefined) return undefined;
+    if (typeof value !== 'number' || !Number.isInteger(value) || value < 1) {
+      problems.push(
+        `${name} must be a positive integer, got “${JSON.stringify(value)}”`,
+      );
+      return undefined;
+    }
+    return value;
+  };
+  const variable = (name: string): number | undefined => {
+    const value = environment[name];
+    if (value === undefined || value.length === 0) return undefined;
+    const parsed = Number(value);
+    if (!Number.isInteger(parsed) || parsed < 1) {
+      problems.push(`${name} must be a positive integer, got “${value}”`);
+      return undefined;
+    }
+    return parsed;
+  };
+  return {
+    batchSize: variable('EXTRACTION_BATCH_SIZE'),
+    maxConcurrency: variable('EXTRACTION_CONCURRENCY'),
+    byType: tuningByTypeFromEnvironment(
+      environment['EXTRACTION_TUNING'],
+      positive,
+      problems,
+    ),
+  };
+}
+
+/** `EXTRACTION_TUNING`: a JSON object mapping root type names to
+ *  `batchSize` and `maxConcurrency`; empty when unset. */
+function tuningByTypeFromEnvironment(
+  json: string | undefined,
+  positive: (name: string, value: unknown) => number | undefined,
+  problems: string[],
+): Readonly<Record<string, ExtractionTuning>> {
+  if (!json) return {};
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(json);
+  } catch {
+    problems.push('EXTRACTION_TUNING must be valid JSON');
+    return {};
+  }
+  const isObject = (value: unknown): value is Record<string, unknown> =>
+    typeof value === 'object' && value !== null && !Array.isArray(value);
+  if (
+    !isObject(parsed) ||
+    !Object.values(parsed).every(
+      (tuning) =>
+        isObject(tuning) &&
+        Object.keys(tuning).every(
+          (key) => key === 'batchSize' || key === 'maxConcurrency',
+        ),
+    )
+  ) {
+    problems.push(
+      'EXTRACTION_TUNING must be a JSON object mapping type names to { batchSize, maxConcurrency }',
+    );
+    return {};
+  }
+  return Object.fromEntries(
+    Object.entries(parsed as Record<string, Record<string, unknown>>).map(
+      ([name, tuning]) => [
+        name,
+        {
+          batchSize: positive(
+            `EXTRACTION_TUNING’s ${name}.batchSize`,
+            tuning['batchSize'],
+          ),
+          maxConcurrency: positive(
+            `EXTRACTION_TUNING’s ${name}.maxConcurrency`,
+            tuning['maxConcurrency'],
+          ),
+        },
+      ],
+    ),
+  );
+}
+
 function provenanceFromEnvironment(
   environment: Readonly<Record<string, string | undefined>>,
   rebuildMode: string,
@@ -402,16 +522,21 @@ function qleverFromEnvironment(
   problems: string[],
 ): QleverConfig | undefined {
   const image = environment['QLEVER_IMAGE'];
-  const strategy = environment['IMPORT_STRATEGY'];
+  const sourceList = environment['DISTRIBUTION_SOURCES'];
+  if (environment['IMPORT_STRATEGY']) {
+    problems.push(
+      'IMPORT_STRATEGY is replaced by DISTRIBUTION_SOURCES: “sparqlWithImportFallback” is its default, “import” is “dump”',
+    );
+  }
   const network = environment['QLEVER_NETWORK'];
   const memoryMaxSize = environment['QLEVER_MEMORY_MAX_SIZE'];
   // QLEVER_IMAGE alone is how the Docker mode has always been enabled. An
   // empty QLEVER_MODE, as a template renders an unset one, counts as unset.
   const mode = environment['QLEVER_MODE'] || (image ? 'docker' : undefined);
   if (mode === undefined) {
-    if (strategy) {
+    if (sourceList) {
       problems.push(
-        'IMPORT_STRATEGY requires QLEVER_IMAGE or QLEVER_MODE=remote: without an import engine there is nothing to import into',
+        'DISTRIBUTION_SOURCES requires QLEVER_IMAGE or QLEVER_MODE=remote: without an import engine there is nothing to import into',
       );
     }
     if (network) {
@@ -432,12 +557,14 @@ function qleverFromEnvironment(
     );
     return undefined;
   }
-  if (
-    strategy !== undefined &&
-    !(IMPORT_STRATEGIES as readonly string[]).includes(strategy)
-  ) {
+  // Empty, as a template renders an unset variable, counts as unset.
+  const listed = names(sourceList).join(',');
+  const sources = distributionSourceOrders.find(
+    (order) => order.join(',') === listed,
+  );
+  if (sourceList && !sources) {
     problems.push(
-      `IMPORT_STRATEGY must be one of ${IMPORT_STRATEGIES.map((name) => `“${name}”`).join(', ')}, got “${strategy}”`,
+      `DISTRIBUTION_SOURCES must be one of ${distributionSourceOrders.map((order) => `“${order.join(',')}”`).join(', ')}, got “${sourceList}”`,
     );
   }
   if (memoryMaxSize && !MEMORY_SIZE.test(memoryMaxSize)) {
@@ -446,7 +573,7 @@ function qleverFromEnvironment(
     );
   }
   const common = {
-    strategy: (strategy ?? 'sparql') as QleverConfig['strategy'],
+    ...(sources ? { sources } : {}),
     dataDir: environment['DATA_DIR'] ?? '/data',
     ...(memoryMaxSize ? { memoryMaxSize } : {}),
   };

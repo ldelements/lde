@@ -73,6 +73,10 @@ images.
 | `DATASETS`               | all registry datasets        | Dataset IRIs and `file:` URLs of local data to index (whitespace- or comma-separated; see below)                                                      |
 | `DATASET_CRITERIA`       | all registry datasets        | Search criteria as a JSON object, in [`@lde/dataset-registry-client`](./dataset-registry-client)’s criteria format (mutually exclusive w/ `DATASETS`) |
 | `RESTRICT_ROOTS`         | none                         | JSON object mapping root type names to a SPARQL graph pattern over `?root`; only matching roots are indexed (see below)                               |
+| `STORED_FILTERS_FILE`    | none                         | Path of a JSON file with stored filters; each document gets the value of every filter it matches (see below)                                          |
+| `EXTRACTION_BATCH_SIZE`  | `100`                        | Roots per extraction query from an imported dump, for every type; a live endpoint always takes 10 (see below)                                         |
+| `EXTRACTION_CONCURRENCY` | `10`                         | Concurrent queries per type’s stage; also sets how many queries an imported QLever answers at once, up to 4 (see below)                               |
+| `EXTRACTION_TUNING`      | none                         | JSON object mapping root type names to `batchSize` and `maxConcurrency`, overriding the two variables above for that type                             |
 | `TYPESENSE_HOST`         | **required**                 | Typesense host                                                                                                                                        |
 | `TYPESENSE_PORT`         | `8108`                       | Typesense port                                                                                                                                        |
 | `TYPESENSE_PROTOCOL`     | `http`                       | `http` or `https`                                                                                                                                     |
@@ -84,7 +88,7 @@ images.
 | `PIPELINE_VERSION`       | none                         | Version keying the skip decisions; required with `PROVENANCE_FILE`                                                                                    |
 | `QLEVER_MODE`            | `docker` with `QLEVER_IMAGE` | `docker` (sibling containers over the Docker socket) or `remote` (a QLever sidecar in the pod); enables the QLever import path (see below)            |
 | `QLEVER_IMAGE`           | none                         | Image for `docker` mode, e.g. `adfreiburg/qlever:latest`; setting it alone enables `docker` mode. Rejected in `remote` mode                           |
-| `IMPORT_STRATEGY`        | `sparql`                     | `sparql`, `sparqlWithImportFallback` or `import`; requires the import path                                                                            |
+| `DISTRIBUTION_SOURCES`   | `endpoint,dump`              | Sources to process a dataset from, in order of preference: `endpoint`, `dump` or both, e.g. `dump,endpoint`; requires the import path                 |
 | `DATA_DIR`               | `/data`                      | Directory for downloaded dumps and QLever index caches                                                                                                |
 | `QLEVER_NETWORK`         | none                         | Docker network the spawned QLever joins; set when the indexer itself runs containerized (see below). `docker` mode only                               |
 | `QLEVER_MEMORY_MAX_SIZE` | `4G`                         | Memory QLever may reserve for queries, e.g. `8G`; raise it when QLever refuses extraction queries (see below). Requires the import path               |
@@ -190,6 +194,32 @@ come from, and the same declaration serves a deployment that sources it
 differently. A name that the mounted schema does not declare fails the boot,
 rather than shipping an empty collection.
 
+## Extraction batch size and concurrency
+
+Each root type’s stage extracts its roots in batches, one CONSTRUCT query per
+batch. A query costs a fixed amount to plan however many roots it binds, so
+larger batches finish sooner, up to a point. On a QLever import of 17574
+roots, batches of 100 ran 5.5 times faster than batches of 10; past 100 the
+query grew faster than it saved. By default a type therefore batches 100 roots
+from a dump the indexer imported, and 10 from a live endpoint, which other
+users share and which may fail on larger queries.
+
+`EXTRACTION_BATCH_SIZE` and `EXTRACTION_CONCURRENCY` set the batch size and the
+concurrent queries for every type, and `EXTRACTION_TUNING` per type. The batch
+size applies to imported dumps only; a live endpoint, the registry included,
+always takes 10 roots per query:
+
+```sh
+--env EXTRACTION_CONCURRENCY=4 \
+--env EXTRACTION_TUNING='{"CreativeWork": {"batchSize": 200}}'
+```
+
+An imported QLever answers as many queries at once as the busiest stage sends,
+up to 4 (its `--num-simultaneous-queries`). The queries share
+`QLEVER_MEMORY_MAX_SIZE`; the `4G` default was measured to suffice for 8
+queries of 100 roots each. A name the mounted schema does not declare fails the
+boot.
+
 ## Restricted root types
 
 By default every instance of a root type’s class is indexed. To index only part
@@ -215,6 +245,43 @@ the dataset, not its records), a pattern that does not mention `?root` or one
 that does not parse fails the boot. With `PROVENANCE_FILE`, changing a
 restriction re-indexes every dataset: the restrictions are part of the version
 skips are keyed by.
+
+## Stored filters
+
+To mark the documents that belong to a named subset, mount a JSON file and
+name it in `STORED_FILTERS_FILE`:
+
+```json
+[
+  {
+    "type": "CreativeWork",
+    "value": "https://example.org/selections/pottery",
+    "filter": {
+      "op": "a_contains",
+      "args": [{ "property": "about" }, ["https://example.org/terms/pottery"]]
+    }
+  }
+]
+```
+
+Every `CreativeWork` whose `about` holds that term gets the value in the field
+its type declares `from: 'matchedFilters'`. The filter is CQL2 JSON;
+[`@lde/search`](./search.md#stored-filters) lists what it may contain.
+
+An entry may also hold a `metadata` key, for what another application shows
+with the filter, such as its name:
+
+```json
+"metadata": { "name": "Pottery" }
+```
+
+The indexer does not read it, and changing it re-indexes nothing.
+
+Unlike `RESTRICT_ROOTS`, this leaves the index whole: one index serves every
+subset and the full set. A file that cannot be read, is not JSON, or holds a
+filter the mounted schema cannot serve fails the boot. A changed file takes
+effect at the next run. With `PROVENANCE_FILE`, it re-indexes every dataset:
+the filters are part of the version skips are keyed by.
 
 ## The QLever import path
 
@@ -292,7 +359,7 @@ the indexer image as the pipeline container and these variables on it:
 ```yaml
 env:
   - { name: QLEVER_MODE, value: remote }
-  - { name: IMPORT_STRATEGY, value: sparqlWithImportFallback }
+  - { name: DISTRIBUTION_SOURCES, value: 'dump,endpoint' }
   - { name: DATA_DIR, value: /data }
 ```
 

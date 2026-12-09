@@ -2163,6 +2163,91 @@ describe('document keys (a type keyed on a declared field)', () => {
     expect(document.about).toEqual([`${WIKIDATA}Q1`]);
   });
 
+  it('searches a searchable reference by its referents’ labels, not their ids', () => {
+    // A work found by what the place it references is called. The label is
+    // the referent’s own, whatever key the reference stores for it.
+    const searchableWork = defineSearchType({
+      ...work,
+      name: 'SearchableWork',
+      class: 'urn:x:SearchableWork',
+      fields: work.fields.map((field) => ({
+        ...field,
+        searchable: { weight: 1 },
+      })),
+    });
+    const searchableKey = (field: string) => alias('SearchableWork', field);
+    const document = projectDocument(
+      {
+        '@id': 'https://ex/work/1',
+        [searchableKey('locationCreated')]: {
+          '@id': 'https://ex/place/1',
+          [placeKey('_sameAs')]: [{ '@id': `${GEONAMES}2751283` }],
+          [placeKey('name')]: [{ '@value': 'Késsel' }],
+        },
+        [searchableKey('about')]: [
+          {
+            '@id': 'https://ex/place/2',
+            [placeKey('_sameAs')]: [{ '@id': `${WIKIDATA}Q1` }],
+            // In a language the label field does not declare: not searched,
+            // as the place’s own search companion would not hold it either.
+            [placeKey('name')]: [{ '@value': 'Venlo', '@language': 'fr' }],
+          },
+          // Stated by IRI alone, or with a blank label: stored, with no label
+          // to search.
+          { '@id': 'https://ex/place/3', [placeKey('name')]: ' ' },
+          'https://ex/place/5',
+          { '@id': 'https://ex/place/4', [placeKey('name')]: 'Roermond' },
+        ],
+        [searchableKey('unnamed')]: [{ '@id': 'https://ex/Thing' }],
+      },
+      searchableWork,
+      searchSchema(place, searchableWork),
+    );
+
+    expect(document.locationCreated).toBe(`${GEONAMES}2751283`);
+    expect(document.locationCreated_search).toBe('kessel');
+    expect(document.about).toEqual([
+      `${WIKIDATA}Q1`,
+      'https://ex/place/3',
+      'https://ex/place/5',
+      'https://ex/place/4',
+    ]);
+    expect(document.about_search).toEqual(['roermond']);
+    // A reference naming no target has no label to read: its ids, folded.
+    expect(document.unnamed_search).toEqual(['https://ex/thing']);
+  });
+
+  it('pairs each referent’s labels with the key it stores, for a facet searched by label', () => {
+    const document = projectDocument(
+      {
+        '@id': 'https://ex/work/1',
+        [workKey('locationCreated')]: {
+          '@id': 'https://ex/place/1',
+          [placeKey('_sameAs')]: [{ '@id': `${GEONAMES}2751283` }],
+          [placeKey('name')]: [{ '@value': 'Kessel (Limburg)' }],
+        },
+        [workKey('about')]: [
+          { '@id': 'https://ex/place/2', [placeKey('name')]: 'Roermond' },
+          // Stated by IRI alone: counted by the facet, with nothing to match.
+          'https://ex/place/3',
+        ],
+        [workKey('unnamed')]: [{ '@id': 'https://ex/Thing' }],
+      },
+      work,
+      keyedSchema,
+    );
+
+    // Punctuation becomes a space; the key sits behind the separator.
+    expect(document.locationCreated_match).toBe(
+      `Kessel Limburg \u001f0q0x0z0${GEONAMES}2751283`,
+    );
+    expect(document.about_match).toEqual([
+      'Roermond \u001f0q0x0z0https://ex/place/2',
+    ]);
+    // Nothing names a label source, so nothing is searched by label.
+    expect(document).not.toHaveProperty('unnamed_match');
+  });
+
   it('stores the referent’s own IRI when it offers no key', () => {
     // An unaligned place: the reference still resolves, against the document
     // that place is written under.
@@ -2449,6 +2534,29 @@ describe('facet policy (a type narrowing the facets that reference it)', () => {
     // The policy is applied to the KEY the reference stores, never to the
     // referent’s node IRI – the aligned place’s node is as local as Kessel’s.
     expect(document.about_facet).toEqual([`${GEONAMES}2751283`]);
+  });
+
+  it('pairs labels only with the keys the policy admits, after the field’s transform', () => {
+    const named = (ref: object, name: string) => ({
+      ...ref,
+      [placeKey('name')]: [{ '@value': name }],
+    });
+    const document = projectDocument(
+      {
+        '@id': 'https://ex/work/1',
+        [workKey('about')]: [
+          named(kessel, 'Kessel'),
+          named(aligned, 'Kessel aan de Maas'),
+        ],
+      },
+      work,
+      schema,
+    );
+
+    // A query never selects a value the facet keeps out.
+    expect(document.about_match).toEqual([
+      `Kessel aan de Maas \u001f0q0x0z0${GEONAMES}2751283`,
+    ]);
   });
 
   it('narrows a single-valued reference to a string companion, absent when excluded', () => {

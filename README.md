@@ -111,6 +111,10 @@ await pipeline.run();
   <td>Probe distributions for availability and metadata</td>
 </tr>
 <tr>
+  <td><a href="packages/iiif-change-discovery-client">@lde/iiif-change-discovery-client</a><br><a href="https://www.npmjs.com/package/@lde/iiif-change-discovery-client"><img src="https://img.shields.io/npm/v/@lde/iiif-change-discovery-client" alt="npm"></a></td>
+  <td>Harvest a IIIF Change Discovery stream incrementally, in bounded memory</td>
+</tr>
+<tr>
   <td><a href="packages/iiif-image">@lde/iiif-image</a><br><a href="https://www.npmjs.com/package/@lde/iiif-image"><img src="https://img.shields.io/npm/v/@lde/iiif-image" alt="npm"></a></td>
   <td>Find a IIIF manifest’s painted images and read their image services’ dimensions, limits and sizes</td>
 </tr>
@@ -129,6 +133,10 @@ await pipeline.run();
 <tr>
   <td><a href="packages/sparql-anything">@lde/sparql-anything</a><br><a href="https://www.npmjs.com/package/@lde/sparql-anything"><img src="https://img.shields.io/npm/v/@lde/sparql-anything" alt="npm"></a></td>
   <td>Convert tabular and other non-RDF sources to RDF with the SPARQL Anything CLI</td>
+</tr>
+<tr>
+  <td><a href="packages/date-normalization">@lde/date-normalization</a><br><a href="https://www.npmjs.com/package/@lde/date-normalization"><img src="https://img.shields.io/npm/v/@lde/date-normalization" alt="npm"></a></td>
+  <td>Repair date literals: keep valid dates in their own datatype and read catalogue notations such as ‘ca. 1548’ as ISO 8601 or EDTF</td>
 </tr>
 <tr><th colspan="2" align="left">Publication – Serve and document your data</th></tr>
 <tr>
@@ -166,6 +174,10 @@ await pipeline.run();
 <tr>
   <td><a href="packages/search-typesense">@lde/search-typesense</a><br><a href="https://www.npmjs.com/package/@lde/search-typesense"><img src="https://img.shields.io/npm/v/@lde/search-typesense" alt="npm"></a></td>
   <td>Typesense engine adapter: transactional Blue/green (build fresh, swap atomically) and In-place (update the live index) rebuild writers</td>
+</tr>
+<tr>
+  <td><a href="packages/cql2">@lde/cql2</a><br><a href="https://www.npmjs.com/package/@lde/cql2"><img src="https://img.shields.io/npm/v/@lde/cql2" alt="npm"></a></td>
+  <td>Reader for a subset of CQL2 JSON filters: checks a filter against the properties it may name and tests records against it</td>
 </tr>
 <tr>
   <td><a href="packages/text-normalization">@lde/text-normalization</a><br><a href="https://www.npmjs.com/package/@lde/text-normalization"><img src="https://img.shields.io/npm/v/@lde/text-normalization" alt="npm"></a></td>

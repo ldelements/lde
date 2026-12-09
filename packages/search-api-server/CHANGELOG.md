@@ -1,3 +1,232 @@
+## 0.60.1 (2026-12-09)
+
+### 🧱 Updated Dependencies
+
+- Updated @lde/search-typesense to 0.69.1
+
+## 0.60.0 (2026-12-08)
+
+### 🧱 Updated Dependencies
+
+- Updated @lde/search-typesense to 0.69.0
+
+## 0.59.1 (2026-12-06)
+
+### 🧱 Updated Dependencies
+
+- Updated @lde/search-api-graphql to 0.57.1
+- Updated @lde/search-typesense to 0.68.1
+- Updated @lde/search to 0.52.1
+
+## 0.59.0 (2026-12-02)
+
+### 🧱 Updated Dependencies
+
+- Updated @lde/search-api-graphql to 0.57.0
+- Updated @lde/search-typesense to 0.68.0
+- Updated @lde/search to 0.52.0
+
+## 0.58.2 (2026-12-02)
+
+### 🧱 Updated Dependencies
+
+- Updated @lde/search-api-graphql to 0.56.2
+- Updated @lde/search-typesense to 0.67.2
+- Updated @lde/search to 0.51.2
+
+## 0.58.1 (2026-11-29)
+
+### 🧱 Updated Dependencies
+
+- Updated @lde/search-api-graphql to 0.56.1
+- Updated @lde/search-typesense to 0.67.1
+- Updated @lde/search to 0.51.1
+
+## 0.58.0 (2026-11-29)
+
+### 🧱 Updated Dependencies
+
+- Updated @lde/search-api-graphql to 0.56.0
+- Updated @lde/search-typesense to 0.67.0
+- Updated @lde/search to 0.51.0
+
+## 0.57.4 (2026-11-26)
+
+### 🧱 Updated Dependencies
+
+- Updated @lde/search-api-graphql to 0.55.2
+- Updated @lde/search-typesense to 0.66.4
+- Updated @lde/search to 0.50.2
+
+## 0.57.3 (2026-11-25)
+
+### 🧱 Updated Dependencies
+
+- Updated @lde/search-typesense to 0.66.3
+
+## 0.57.2 (2026-11-24)
+
+### 🧱 Updated Dependencies
+
+- Updated @lde/search-typesense to 0.66.2
+
+## 0.57.1 (2026-11-20)
+
+### 🧱 Updated Dependencies
+
+- Updated @lde/search-api-graphql to 0.55.1
+- Updated @lde/search-typesense to 0.66.1
+- Updated @lde/search to 0.50.1
+
+## 0.57.0 (2026-11-20)
+
+### 🧱 Updated Dependencies
+
+- Updated @lde/search-api-graphql to 0.55.0
+
+## 0.56.0 (2026-11-20)
+
+### 🧱 Updated Dependencies
+
+- Updated @lde/search-api-graphql to 0.54.0
+- Updated @lde/search-typesense to 0.66.0
+- Updated @lde/search to 0.50.0
+
+## 0.55.2 (2026-11-20)
+
+### 🧱 Updated Dependencies
+
+- Updated @lde/search-typesense to 0.65.2
+
+## 0.55.1 (2026-11-17)
+
+### 🧱 Updated Dependencies
+
+- Updated @lde/search-api-graphql to 0.53.1
+- Updated @lde/search-typesense to 0.65.1
+- Updated @lde/search to 0.49.1
+
+## 0.55.0 (2026-11-17)
+
+### 🧱 Updated Dependencies
+
+- Updated @lde/search-api-graphql to 0.53.0
+- Updated @lde/search-typesense to 0.65.0
+- Updated @lde/search to 0.49.0
+
+## 0.54.0 (2026-11-16)
+
+### 🧱 Updated Dependencies
+
+- Updated @lde/search-api-graphql to 0.52.0
+- Updated @lde/search-typesense to 0.64.0
+- Updated @lde/search to 0.48.0
+
+## 0.53.0 (2026-11-16)
+
+### 🧱 Updated Dependencies
+
+- Updated @lde/search-api-graphql to 0.51.0
+- Updated @lde/search-typesense to 0.63.0
+- Updated @lde/search to 0.47.0
+
+## 0.52.0 (2026-11-16)
+
+### 🧱 Updated Dependencies
+
+- Updated @lde/search-typesense to 0.62.0
+
+## 0.51.2 (2026-11-16)
+
+### 🧱 Updated Dependencies
+
+- Updated @lde/search-api-graphql to 0.50.1
+- Updated @lde/search-typesense to 0.61.2
+- Updated @lde/search to 0.46.1
+
+## 0.51.1 (2026-11-16)
+
+### 🧱 Updated Dependencies
+
+- Updated @lde/search-typesense to 0.61.1
+
+## 0.51.0 (2026-11-16)
+
+### 🧱 Updated Dependencies
+
+- Updated @lde/search-api-graphql to 0.50.0
+- Updated @lde/search-typesense to 0.61.0
+- Updated @lde/search to 0.46.0
+
+## 0.50.0 (2026-11-16)
+
+### 🧱 Updated Dependencies
+
+- Updated @lde/search-api-graphql to 0.49.0
+- Updated @lde/search-typesense to 0.60.0
+- Updated @lde/search to 0.45.0
+
+## 0.49.0 (2026-11-16)
+
+### 🧱 Updated Dependencies
+
+- Updated @lde/search-api-graphql to 0.48.0
+- Updated @lde/search-typesense to 0.59.0
+- Updated @lde/search to 0.44.0
+
+## 0.48.0 (2026-11-15)
+
+### 🧱 Updated Dependencies
+
+- Updated @lde/search-api-graphql to 0.47.0
+- Updated @lde/search-typesense to 0.58.0
+- Updated @lde/search to 0.43.0
+
+## 0.47.3 (2026-11-15)
+
+### 🧱 Updated Dependencies
+
+- Updated @lde/search-typesense to 0.57.3
+
+## 0.47.2 (2026-11-14)
+
+### 🧱 Updated Dependencies
+
+- Updated @lde/search-typesense to 0.57.2
+
+## 0.47.1 (2026-11-14)
+
+### 🧱 Updated Dependencies
+
+- Updated @lde/search-typesense to 0.57.1
+
+## 0.47.0 (2026-11-14)
+
+### 🧱 Updated Dependencies
+
+- Updated @lde/search-typesense to 0.57.0
+
+## 0.46.0 (2026-11-13)
+
+### 🧱 Updated Dependencies
+
+- Updated @lde/search-api-graphql to 0.46.1
+- Updated @lde/search-typesense to 0.56.0
+
+## 0.45.0 (2026-11-13)
+
+### 🧱 Updated Dependencies
+
+- Updated @lde/search-api-graphql to 0.46.0
+- Updated @lde/search-typesense to 0.55.0
+- Updated @lde/search to 0.42.0
+
+## 0.44.0 (2026-11-13)
+
+### 🧱 Updated Dependencies
+
+- Updated @lde/search-typesense to 0.54.0
+
 ## 0.43.0 (2026-11-11)
 
 ### 🧱 Updated Dependencies

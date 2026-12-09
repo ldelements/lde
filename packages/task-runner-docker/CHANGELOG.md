@@ -1,3 +1,9 @@
+## 0.5.1 (2026-12-07)
+
+### 🚀 Features
+
+- **task-runner-docker:** add pull policy option to docker-task-runner ([#1131](https://github.com/ldelements/lde/pull/1131))
+
 ## 0.5.0 (2026-10-30)
 
 ### 🧱 Updated Dependencies

@@ -14,6 +14,11 @@ export type {
   SearchDocument,
 } from './project.js';
 
+// Stored filters: CQL2 JSON kept outside the schema, tested against each
+// document as it is projected, to mark the documents that match.
+export { compileStoredFilters } from './stored-filter.js';
+export type { StoredFilter } from './stored-filter.js';
+
 // Unified field model: one declaration drives projection, engine collection
 // schema, query semantics and the GraphQL surface – a discriminated union by
 // `kind`, validated again at runtime when the schema is built.
@@ -61,6 +66,7 @@ export type {
   FacetRange,
   DateFacetRange,
   ProjectionValue,
+  ProjectionSource,
   DatePrecision,
   StoredDate,
 } from './schema.js';
@@ -76,13 +82,14 @@ export type { JoinGraph } from './join-graph.js';
 // `filterOn` builds the ordinary one-criterion clause – the shape a consumer
 // policy (`queryDefaults`) appends to `where`, so it belongs on the authoring
 // surface and not only on the adapter one.
-export { filterOn } from './query.js';
+export { filterOn, facetQueryText } from './query.js';
 export type {
   SearchQuery,
   ReferenceProjection,
   Filter,
   Criterion,
   CriterionBase,
+  PresenceCriterion,
   WeldedCriterion,
   Sort,
 } from './query.js';

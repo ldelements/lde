@@ -1,3 +1,353 @@
+## 0.57.1 (2026-12-09)
+
+### 🧱 Updated Dependencies
+
+- Updated @lde/pipeline-console-reporter to 0.43.1
+- Updated @lde/search-typesense to 0.69.1
+- Updated @lde/search-pipeline to 0.67.1
+- Updated @lde/pipeline to 0.52.1
+
+## 0.57.0 (2026-12-08)
+
+### 🚀 Features
+
+- ⚠️  **pipeline:** order distribution sources in ImportResolver ([#1151](https://github.com/ldelements/lde/pull/1151))
+
+### ⚠️  Breaking Changes
+
+- **pipeline:** order distribution sources in ImportResolver  ([#1151](https://github.com/ldelements/lde/pull/1151))
+  ImportResolverOptions.strategy is replaced by sources. Migrate
+  'sparqlWithImportFallback' to the default (['endpoint', 'imported']) and 'import' to
+  ['imported']. 'sparql' has no equivalent: the default now imports the dump when an endpoint
+  fails a stage. The search-indexer’s IMPORT_STRATEGY is replaced by DISTRIBUTION_SOURCES
+  (e.g. imported,endpoint) and is rejected when set.
+  * docs(search-pipeline): use ImportResolver’s sources in the example
+  * feat(pipeline)!: rename source kind imported to dump
+  - Rename SourceKind 'imported' to 'dump', so a source names the distribution it
+    reads, as 'endpoint' does
+  - Rename the matching batchSize key and DISTRIBUTION_SOURCES value
+  BREAKING CHANGE: SourceKind 'imported' is now 'dump': write batchSize as
+  { endpoint, dump }, sources as ['dump', 'endpoint'] and DISTRIBUTION_SOURCES as dump,endpoint."
+  M	docs/guide/import-data-dumps.md
+  M	docs/reference/pipeline.md
+  M	docs/reference/search-indexer.md
+  M	docs/reference/search-pipeline.md
+  M	packages/pipeline/src/distribution/importResolver.ts
+  M	packages/pipeline/src/distribution/index.ts
+  M	packages/pipeline/src/distribution/resolver.ts
+  M	packages/pipeline/src/pipeline.ts
+  M	packages/pipeline/src/sparql/selector.ts
+  M	packages/pipeline/src/stage.ts
+  M	packages/pipeline/test/distribution/importResolver.test.ts
+  M	packages/pipeline/test/pipeline.test.ts
+  M	packages/pipeline/test/sparql/selector.test.ts
+  M	packages/pipeline/test/stage.test.ts
+  M	packages/pipeline/vite.config.ts
+  M	packages/search-indexer/src/composition.ts
+  M	packages/search-indexer/src/config.ts
+  M	packages/search-indexer/test/composition.test.ts
+  M	packages/search-indexer/test/config.test.ts
+  M	packages/search-pipeline/src/search-indexer-pipeline.ts
+  M	packages/search-pipeline/src/search-stages.ts
+  M	packages/search-pipeline/test/search-indexer-pipeline.test.ts
+
+### 🧱 Updated Dependencies
+
+- Updated @lde/pipeline-console-reporter to 0.43.0
+- Updated @lde/search-typesense to 0.69.0
+- Updated @lde/search-pipeline to 0.67.0
+- Updated @lde/pipeline to 0.52.0
+
+## 0.56.2 (2026-12-07)
+
+### 🧱 Updated Dependencies
+
+- Updated @lde/sparql-qlever to 0.23.1
+
+## 0.56.1 (2026-12-06)
+
+### 🧱 Updated Dependencies
+
+- Updated @lde/search-typesense to 0.68.1
+- Updated @lde/search-pipeline to 0.66.1
+- Updated @lde/search to 0.52.1
+
+## 0.56.0 (2026-12-02)
+
+### 🧱 Updated Dependencies
+
+- Updated @lde/search-typesense to 0.68.0
+- Updated @lde/search-pipeline to 0.66.0
+- Updated @lde/search to 0.52.0
+
+## 0.55.2 (2026-12-02)
+
+### 🧱 Updated Dependencies
+
+- Updated @lde/search-typesense to 0.67.2
+- Updated @lde/search-pipeline to 0.65.2
+- Updated @lde/search to 0.51.2
+
+## 0.55.1 (2026-11-29)
+
+### 🧱 Updated Dependencies
+
+- Updated @lde/search-typesense to 0.67.1
+- Updated @lde/search-pipeline to 0.65.1
+- Updated @lde/search to 0.51.1
+
+## 0.55.0 (2026-11-29)
+
+### 🧱 Updated Dependencies
+
+- Updated @lde/search-typesense to 0.67.0
+- Updated @lde/search-pipeline to 0.65.0
+- Updated @lde/search to 0.51.0
+
+## 0.54.4 (2026-11-26)
+
+### 🚀 Features
+
+- **search:** mark a document with the stored filters it matches ([#1119](https://github.com/ldelements/lde/pull/1119))
+
+### 🧱 Updated Dependencies
+
+- Updated @lde/search-typesense to 0.66.4
+- Updated @lde/search-pipeline to 0.64.4
+- Updated @lde/search to 0.50.2
+
+## 0.54.3 (2026-11-25)
+
+### 🧱 Updated Dependencies
+
+- Updated @lde/pipeline-console-reporter to 0.42.2
+- Updated @lde/search-typesense to 0.66.3
+- Updated @lde/search-pipeline to 0.64.3
+- Updated @lde/pipeline to 0.51.2
+
+## 0.54.2 (2026-11-24)
+
+### 🧱 Updated Dependencies
+
+- Updated @lde/search-typesense to 0.66.2
+- Updated @lde/search-pipeline to 0.64.2
+
+## 0.54.1 (2026-11-20)
+
+### 🧱 Updated Dependencies
+
+- Updated @lde/search-typesense to 0.66.1
+- Updated @lde/search-pipeline to 0.64.1
+- Updated @lde/search to 0.50.1
+
+## 0.54.0 (2026-11-20)
+
+### 🧱 Updated Dependencies
+
+- Updated @lde/search-typesense to 0.66.0
+- Updated @lde/search-pipeline to 0.64.0
+- Updated @lde/search to 0.50.0
+
+## 0.53.2 (2026-11-20)
+
+### 🧱 Updated Dependencies
+
+- Updated @lde/pipeline-console-reporter to 0.42.1
+- Updated @lde/search-typesense to 0.65.2
+- Updated @lde/search-pipeline to 0.63.2
+- Updated @lde/pipeline to 0.51.1
+
+## 0.53.1 (2026-11-17)
+
+### 🧱 Updated Dependencies
+
+- Updated @lde/search-typesense to 0.65.1
+- Updated @lde/search-pipeline to 0.63.1
+- Updated @lde/search to 0.49.1
+
+## 0.53.0 (2026-11-17)
+
+### 🧱 Updated Dependencies
+
+- Updated @lde/search-typesense to 0.65.0
+- Updated @lde/search-pipeline to 0.63.0
+- Updated @lde/search to 0.49.0
+
+## 0.52.0 (2026-11-16)
+
+### 🧱 Updated Dependencies
+
+- Updated @lde/search-typesense to 0.64.0
+- Updated @lde/search-pipeline to 0.62.0
+- Updated @lde/search to 0.48.0
+
+## 0.51.0 (2026-11-16)
+
+### 🧱 Updated Dependencies
+
+- Updated @lde/search-typesense to 0.63.0
+- Updated @lde/search-pipeline to 0.61.0
+- Updated @lde/search to 0.47.0
+
+## 0.50.0 (2026-11-16)
+
+### 🧱 Updated Dependencies
+
+- Updated @lde/pipeline-console-reporter to 0.42.0
+- Updated @lde/search-typesense to 0.62.0
+- Updated @lde/search-pipeline to 0.60.0
+- Updated @lde/pipeline to 0.51.0
+
+## 0.49.0 (2026-11-16)
+
+### 🧱 Updated Dependencies
+
+- Updated @lde/search-typesense to 0.61.2
+- Updated @lde/search-pipeline to 0.59.0
+- Updated @lde/search to 0.46.1
+
+## 0.48.1 (2026-11-16)
+
+### 🧱 Updated Dependencies
+
+- Updated @lde/pipeline-console-reporter to 0.41.3
+- Updated @lde/search-typesense to 0.61.1
+- Updated @lde/search-pipeline to 0.58.1
+- Updated @lde/pipeline to 0.50.3
+
+## 0.48.0 (2026-11-16)
+
+### 🧱 Updated Dependencies
+
+- Updated @lde/search-typesense to 0.61.0
+- Updated @lde/search-pipeline to 0.58.0
+- Updated @lde/search to 0.46.0
+
+## 0.47.0 (2026-11-16)
+
+### 🧱 Updated Dependencies
+
+- Updated @lde/search-typesense to 0.60.0
+- Updated @lde/search-pipeline to 0.57.0
+- Updated @lde/search to 0.45.0
+
+## 0.46.0 (2026-11-16)
+
+### 🧱 Updated Dependencies
+
+- Updated @lde/search-typesense to 0.59.0
+- Updated @lde/search-pipeline to 0.56.0
+- Updated @lde/search to 0.44.0
+
+## 0.45.0 (2026-11-15)
+
+### 🧱 Updated Dependencies
+
+- Updated @lde/search-typesense to 0.58.0
+- Updated @lde/search-pipeline to 0.55.0
+- Updated @lde/sparql-qlever to 0.23.0
+- Updated @lde/search to 0.43.0
+
+## 0.44.3 (2026-11-15)
+
+### 🧱 Updated Dependencies
+
+- Updated @lde/pipeline-console-reporter to 0.41.2
+- Updated @lde/search-typesense to 0.57.3
+- Updated @lde/search-pipeline to 0.54.3
+- Updated @lde/pipeline to 0.50.2
+
+## 0.44.2 (2026-11-14)
+
+### 🧱 Updated Dependencies
+
+- Updated @lde/search-typesense to 0.57.2
+- Updated @lde/search-pipeline to 0.54.2
+
+## 0.44.1 (2026-11-14)
+
+### 🧱 Updated Dependencies
+
+- Updated @lde/pipeline-console-reporter to 0.41.1
+- Updated @lde/search-typesense to 0.57.1
+- Updated @lde/search-pipeline to 0.54.1
+- Updated @lde/pipeline to 0.50.1
+
+## 0.44.0 (2026-11-14)
+
+### 🚀 Features
+
+- ⚠️  **search-indexer:** batch imported extraction at 100 roots ([#1081](https://github.com/ldelements/lde/pull/1081))
+
+### ⚠️  Breaking Changes
+
+- **search-indexer:** batch imported extraction at 100 roots  ([#1081](https://github.com/ldelements/lde/pull/1081))
+  IndexerConfig has a required extraction field; a config
+  built by hand must add one (extraction: { byType: {} } keeps the defaults).
+  Search stages that set no batchSize now batch 100 roots from an imported
+  dump; pass batchSize: 10 to keep the old size.
+  * fix(search-pipeline): apply a tuned batch size to imported dumps only
+  - Keep live endpoints, the registry included, at 10 roots per extraction
+    query when tuning or tuningByType sets a batch size
+  - Document EXTRACTION_BATCH_SIZE and EXTRACTION_TUNING as import-only"
+  M	docs/reference/pipeline.md
+  M	docs/reference/search-indexer.md
+  M	docs/reference/search-pipeline.md
+  M	docs/reference/sparql-qlever.md
+  M	packages/pipeline/src/pipeline.ts
+  M	packages/pipeline/src/stage.ts
+  M	packages/pipeline/test/pipeline.test.ts
+  M	packages/pipeline/test/stage.test.ts
+  M	packages/pipeline/vite.config.ts
+  M	packages/search-indexer/src/composition.ts
+  M	packages/search-indexer/src/config.ts
+  M	packages/search-indexer/src/index.ts
+  M	packages/search-indexer/src/indexer.ts
+  M	packages/search-indexer/test/config.test.ts
+  M	packages/search-indexer/test/indexer.test.ts
+  M	packages/search-indexer/test/qlever-server-options.test.ts
+  M	packages/search-pipeline/src/index.ts
+  M	packages/search-pipeline/src/search-indexer-pipeline.ts
+  M	packages/search-pipeline/src/search-stages.ts
+  M	packages/search-pipeline/test/search-indexer-pipeline.test.ts
+  M	packages/sparql-qlever/src/server.ts
+  M	packages/sparql-qlever/test/server-command.test.ts
+  M	packages/sparql-qlever/vite.config.ts
+
+### 🧱 Updated Dependencies
+
+- Updated @lde/pipeline-console-reporter to 0.41.0
+- Updated @lde/search-typesense to 0.57.0
+- Updated @lde/search-pipeline to 0.54.0
+- Updated @lde/sparql-qlever to 0.22.0
+- Updated @lde/pipeline to 0.50.0
+
+## 0.43.0 (2026-11-13)
+
+### 🧱 Updated Dependencies
+
+- Updated @lde/pipeline-console-reporter to 0.40.0
+- Updated @lde/search-typesense to 0.56.0
+- Updated @lde/search-pipeline to 0.53.0
+- Updated @lde/pipeline to 0.49.0
+
+## 0.42.0 (2026-11-13)
+
+### 🧱 Updated Dependencies
+
+- Updated @lde/search-typesense to 0.55.0
+- Updated @lde/search-pipeline to 0.52.0
+- Updated @lde/search to 0.42.0
+
+## 0.41.0 (2026-11-13)
+
+### 🧱 Updated Dependencies
+
+- Updated @lde/pipeline-console-reporter to 0.39.0
+- Updated @lde/search-typesense to 0.54.0
+- Updated @lde/search-pipeline to 0.51.0
+- Updated @lde/pipeline to 0.48.0
+
 ## 0.40.0 (2026-11-11)
 
 ### 🧱 Updated Dependencies
