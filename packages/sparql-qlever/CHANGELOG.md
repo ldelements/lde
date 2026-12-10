@@ -1,3 +1,11 @@
+## 0.24.0 (2026-12-10)
+
+### 🧱 Updated Dependencies
+
+- Updated @lde/distribution-downloader to 0.10.0
+- Updated @lde/sparql-importer to 0.12.0
+- Updated @lde/dataset to 0.11.0
+
 ## 0.23.1 (2026-12-07)
 
 ### 🧱 Updated Dependencies

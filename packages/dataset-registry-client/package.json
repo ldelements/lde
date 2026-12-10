@@ -1,6 +1,6 @@
 {
   "name": "@lde/dataset-registry-client",
-  "version": "0.12.1",
+  "version": "0.13.0",
   "repository": {
     "url": "git+https://github.com/ldelements/lde.git",
     "directory": "packages/dataset-registry-client"
@@ -24,7 +24,7 @@
     "!**/*.tsbuildinfo"
   ],
   "dependencies": {
-    "@lde/dataset": "^0.10.1",
+    "@lde/dataset": "^0.11.0",
     "@traqula/generator-sparql-1-1": "^1.5.0",
     "@traqula/parser-sparql-1-1": "^1.5.0",
     "@traqula/rules-sparql-1-1": "^1.5.0",

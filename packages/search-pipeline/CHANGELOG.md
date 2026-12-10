@@ -1,3 +1,11 @@
+## 0.69.0 (2026-12-10)
+
+### 🧱 Updated Dependencies
+
+- Updated @lde/search-typesense to 0.71.0
+- Updated @lde/pipeline to 0.54.0
+- Updated @lde/dataset to 0.11.0
+
 ## 0.68.0 (2026-12-10)
 
 ### 🚀 Features

@@ -1,6 +1,6 @@
 {
   "name": "@lde/distribution-probe",
-  "version": "0.8.1",
+  "version": "0.9.0",
   "repository": {
     "url": "git+https://github.com/ldelements/lde.git",
     "directory": "packages/distribution-probe"
@@ -24,7 +24,7 @@
     "!**/*.tsbuildinfo"
   ],
   "dependencies": {
-    "@lde/dataset": "^0.10.1",
+    "@lde/dataset": "^0.11.0",
     "@lde/host-limiter": "^0.5.0",
     "jsonld-context-parser": "^2.4.0",
     "rdf-parse": "^5.0.0",

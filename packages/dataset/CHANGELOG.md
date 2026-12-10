@@ -1,3 +1,52 @@
+## 0.11.0 (2026-12-10)
+
+### 🚀 Features
+
+- ⚠️  **dataset:** select distributions by profile and read the graph from the access URL ([#1157](https://github.com/ldelements/lde/pull/1157))
+
+### ⚠️  Breaking Changes
+
+- **dataset:** select distributions by profile and read the graph from the access URL  ([#1157](https://github.com/ldelements/lde/pull/1157))
+  Distribution.conformsTo is a readonly URL[] instead of
+  an optional URL, and the constructor takes an array. Replace
+  new Distribution(url, mediaType, conformsTo) with
+  new Distribution(url, mediaType, [conformsTo]), and compare with
+  distribution.conformsToAny([new URL(iri)]) instead of
+  distribution.conformsTo?.toString() === iri.
+  * feat(pipeline): read only the distributions that declare a profile
+  When a publisher offers the same data in several data models, the
+  distributions that declare the profile a consumer needs are the ones
+  to read. SparqlDistributionResolver and ImportResolver take a profiles
+  option and use only the distributions that
+  Dataset.distributionsConformingTo() returns, as source and as
+  fallback, across endpoints and dumps.
+  A SPARQL distribution is queried at its queryUrl, so a graph named in
+  the access URL is scoped with FROM rather than a protocol parameter,
+  which some servers ignore."
+  M	docs/reference/dataset.md
+  M	docs/reference/distribution-monitor.md
+  M	docs/reference/pipeline.md
+  M	packages/dataset-registry-client/src/client.ts
+  M	packages/dataset-registry-client/src/schema.ts
+  M	packages/dataset-registry-client/test/client.test.ts
+  M	packages/dataset-registry-client/test/fixtures/registry.ttl
+  M	packages/dataset/src/dataset.ts
+  M	packages/dataset/src/distribution.ts
+  M	packages/dataset/test/dataset.test.ts
+  M	packages/dataset/test/distribution.test.ts
+  M	packages/distribution-monitor/src/config.ts
+  M	packages/distribution-monitor/test/config.test.ts
+  M	packages/distribution-monitor/vite.config.ts
+  M	packages/pipeline/src/distribution/importResolver.ts
+  M	packages/pipeline/src/distribution/resolver.ts
+  M	packages/pipeline/src/sparql/reader.ts
+  M	packages/pipeline/src/sparql/selector.ts
+  M	packages/pipeline/test/distribution/importResolver.test.ts
+  M	packages/pipeline/test/distribution/resolver.test.ts
+  M	packages/pipeline/test/sparql/reader.test.ts
+  M	packages/pipeline/test/sparql/selector.test.ts
+  M	packages/pipeline/vite.config.ts
+
 ## 0.10.1 (2026-11-09)
 
 ### 🩹 Fixes

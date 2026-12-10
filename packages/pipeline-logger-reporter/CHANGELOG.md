@@ -1,3 +1,10 @@
+## 0.11.0 (2026-12-10)
+
+### 🧱 Updated Dependencies
+
+- Updated @lde/pipeline to 0.54.0
+- Updated @lde/dataset to 0.11.0
+
 ## 0.10.0 (2026-12-10)
 
 ### 🧱 Updated Dependencies

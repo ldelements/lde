@@ -1,6 +1,6 @@
 {
   "name": "@lde/pipeline-logger-reporter",
-  "version": "0.10.0",
+  "version": "0.11.0",
   "description": "Structured-logger reporter for @lde/pipeline: logs every pipeline event to a logger of your choice, such as Pino",
   "repository": {
     "url": "git+https://github.com/ldelements/lde.git",
@@ -28,9 +28,9 @@
     "tslib": "^2.3.0"
   },
   "devDependencies": {
-    "@lde/dataset": "^0.10.1"
+    "@lde/dataset": "^0.11.0"
   },
   "peerDependencies": {
-    "@lde/pipeline": "^0.53.0"
+    "@lde/pipeline": "^0.54.0"
   }
 }

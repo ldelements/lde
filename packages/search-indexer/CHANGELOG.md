@@ -1,3 +1,15 @@
+## 0.59.0 (2026-12-10)
+
+### 🧱 Updated Dependencies
+
+- Updated @lde/pipeline-console-reporter to 0.45.0
+- Updated @lde/dataset-registry-client to 0.13.0
+- Updated @lde/search-typesense to 0.71.0
+- Updated @lde/search-pipeline to 0.69.0
+- Updated @lde/sparql-qlever to 0.24.0
+- Updated @lde/pipeline to 0.54.0
+- Updated @lde/dataset to 0.11.0
+
 ## 0.58.0 (2026-12-10)
 
 ### 🧱 Updated Dependencies

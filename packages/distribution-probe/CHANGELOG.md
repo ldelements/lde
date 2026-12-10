@@ -1,3 +1,9 @@
+## 0.9.0 (2026-12-10)
+
+### 🧱 Updated Dependencies
+
+- Updated @lde/dataset to 0.11.0
+
 ## 0.8.1 (2026-11-25)
 
 ### 🩹 Fixes
