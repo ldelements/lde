@@ -1,6 +1,6 @@
 {
   "name": "@lde/pipeline",
-  "version": "0.52.1",
+  "version": "0.53.0",
   "repository": {
     "url": "git+https://github.com/ldelements/lde.git",
     "directory": "packages/pipeline"

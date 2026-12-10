@@ -1,3 +1,17 @@
+## 0.52.0 (2026-12-10)
+
+### 🚀 Features
+
+- ⚠️  **pipeline:** support dataset and user-provided bindings ([#885](https://github.com/ldelements/lde/pull/885))
+
+### ⚠️  Breaking Changes
+
+- **pipeline:** support dataset and user-provided bindings  ([#885](https://github.com/ldelements/lde/pull/885))
+
+### 🧱 Updated Dependencies
+
+- Updated @lde/pipeline to 0.53.0
+
 ## 0.51.1 (2026-12-09)
 
 ### 🧱 Updated Dependencies
