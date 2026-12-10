@@ -8,6 +8,11 @@ import type { Quad } from '@rdfjs/types';
 import type { ReadOptions, Reader, VariableBindings } from './sparql/reader.js';
 import { NoItemsSelected, NotSupported } from './sparql/reader.js';
 import type { TimeoutPolicy } from './sparql/timeoutPolicy.js';
+import {
+  datasetBindingsFor,
+  type DatasetBindings,
+  type DatasetBindingsProvider,
+} from './sparql/datasetBindings.js';
 import { batch } from './batch.js';
 import type { Validator } from './validator.js';
 import type { DatasetWriter } from './writer/writer.js';
@@ -230,6 +235,13 @@ export interface StageOptions<Out = Quad> {
     /** What to do when a batch fails validation. @default 'write' */
     onInvalid?: 'write' | 'skip' | 'halt';
   };
+  /**
+   * Supplies additional per-dataset bindings beyond the built-in DCAT ones
+   * (see {@link DATASET_BINDING_VARIABLES}), for values this library can't
+   * know about (e.g. a caller-local `edm:type`). Handed to both the item
+   * selector and every reader.
+   */
+  bindingsProvider?: DatasetBindingsProvider;
 }
 
 /**
@@ -273,6 +285,12 @@ export interface SelectOptions {
   /** Per-call timeout policy. */
   timeout?: TimeoutPolicy;
   /**
+   * Dataset-level bindings so an {@link ItemSelector} can inject the same
+   * bindings a reader would, e.g. to filter selected items by
+   * `?datasetLicense` – see {@link injectDatasetBindings}.
+   */
+  datasetBindings?: DatasetBindings;
+  /**
    * What the distribution handed to {@link ItemSelector.select} serves, as the
    * stage reads it ({@link RunOptions.source}). A selector may page an
    * imported dump in larger requests than a live endpoint.
@@ -304,6 +322,7 @@ export class Stage<Out = Quad> {
   private readonly project?: BatchTransform<Out>;
   private readonly queueCapacity?: number;
   private readonly sourceFor?: StageOptions<Out>['sourceFor'];
+  private readonly bindingsProvider?: DatasetBindingsProvider;
 
   constructor(options: StageOptions<Out>) {
     if (options.project && !options.itemSelector) {
@@ -370,6 +389,7 @@ export class Stage<Out = Quad> {
     this.sourceFor = options.sourceFor;
     this.sourcesOwnData = options.sourceFor !== undefined;
     this.chainOutput = options.chainOutput ?? 'all';
+    this.bindingsProvider = options.bindingsProvider;
   }
 
   /** The validator for this stage, if configured. */
@@ -384,16 +404,24 @@ export class Stage<Out = Quad> {
     options?: RunOptions,
   ): Promise<NotSupported | void> {
     const timeout = options?.timeout;
-    const readOptions: ReadOptions = {
-      timeout,
-      limiter: options?.limiter ?? this.limiter,
-      onRootSkipped: options?.onRootSkipped,
-    };
     // Substituted once, before anything reads: the selector and the readers
     // must agree on where this stage's data comes from.
     const distribution = this.sourceFor
       ? this.sourceFor(dataset, resolved)
       : resolved;
+    const datasetBindings = datasetBindingsFor(
+      dataset,
+      this.bindingsProvider
+        ? await this.bindingsProvider.bindings(dataset, distribution)
+        : [],
+    );
+    const readOptions: ReadOptions = {
+      timeout,
+      limiter: options?.limiter ?? this.limiter,
+      onRootSkipped: options?.onRootSkipped,
+      datasetBindings,
+    };
+
     const tally = new StageTally(this.transformNames);
     if (this.itemSelector) {
       // A substituted source is one the pipeline did not resolve; one handed
@@ -411,6 +439,7 @@ export class Stage<Out = Quad> {
           this.itemSelector.select(distribution, batchSize, {
             timeout,
             source,
+            datasetBindings,
           }),
         ),
         batchSize,

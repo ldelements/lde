@@ -1231,7 +1231,7 @@ describe('Pipeline', () => {
               (async function* () {
                 for (const row of options?.bindings ?? []) {
                   yield DataFactory.quad(
-                    row['this'],
+                    DataFactory.namedNode(row['this'].value),
                     DataFactory.namedNode('http://label'),
                     DataFactory.literal('enriched'),
                   );
