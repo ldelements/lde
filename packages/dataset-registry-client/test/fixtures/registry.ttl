@@ -44,6 +44,16 @@
     dcat:byteSize "87654321" ;
   ] .
 
+# No media type, so the media-type criteria and the custom query above leave
+# it out.
+<http://qux.org/id/dataset/qux> a dcat:Dataset ;
+  dct:title "test" ;
+  dcat:distribution [
+    a dcat:Distribution ;
+    dcat:accessURL <http://qux.org/sparql?default-graph-uri=http://qux.org/graph/profile> ;
+    dct:conformsTo <https://www.w3.org/TR/sparql11-protocol/>, <https://example.org/profile/> ;
+  ] .
+
 <http://foo.org> a foaf:Organization ;
   foaf:name "Foo Organization" ;
 .

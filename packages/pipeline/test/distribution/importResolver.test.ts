@@ -869,3 +869,231 @@ describe('ImportResolver', () => {
     });
   });
 });
+
+describe('ImportResolver profiles', () => {
+  const profile = new URL('https://example.org/profile/');
+  const otherProfile = new URL('https://example.org/other-profile/');
+  const sparqlProtocol = new URL('https://www.w3.org/TR/sparql11-protocol/');
+
+  const dump = (name: string, conformsTo: URL[] = []) =>
+    new Distribution(
+      new URL(`http://example.org/${name}.nt`),
+      'application/n-triples',
+      conformsTo,
+    );
+  const graphEndpoint = (graph: string, conformsTo: URL[]) =>
+    new Distribution(
+      new URL(
+        `${SPARQL_URL}?default-graph-uri=http://example.org/graph/${graph}`,
+      ),
+      undefined,
+      [sparqlProtocol, ...conformsTo],
+    );
+  const dumpProbe = (distribution: Distribution) =>
+    new DataDumpProbeResult(
+      distribution.accessUrl.toString(),
+      new Response('', {
+        status: 200,
+        headers: {
+          'Content-Length': '1000',
+          'Content-Type': 'application/n-triples',
+        },
+      }),
+      0,
+    );
+  const endpointProbe = (distribution: Distribution) =>
+    new SparqlProbeResult(
+      distribution.accessUrl.toString(),
+      new Response('{"results":{"bindings":[]}}', {
+        status: 200,
+        headers: { 'Content-Type': 'application/sparql-results+json' },
+      }),
+      0,
+      'application/sparql-results+json',
+    );
+  const datasetOf = (...distributions: Distribution[]) =>
+    new Dataset({ iri: new URL('http://example.org/dataset'), distributions });
+  const inner = (
+    dataset: Dataset,
+    probeResults: ProbeResultType[],
+    source: Distribution | null = null,
+  ): DistributionResolver => ({
+    probe: vi.fn().mockResolvedValue(
+      new ProbedDistributions(
+        dataset,
+        probeResults,
+        source === null
+          ? null
+          : {
+              distribution: source,
+              probeResult: probeResults.find(
+                (result) => result.url === source.accessUrl.toString(),
+              )!,
+            },
+      ),
+    ),
+    resolve: vi.fn(),
+  });
+
+  it('imports only the dumps that declare the profile', async () => {
+    const declared = dump('declared', [profile]);
+    const other = dump('other', [otherProfile]);
+    const undeclared = dump('undeclared');
+    const dataset = datasetOf(other, undeclared, declared);
+    const importer = {
+      import: vi.fn().mockResolvedValue({ type: 'not-supported' }),
+    };
+    const resolver = new ImportResolver(
+      inner(dataset, [
+        dumpProbe(other),
+        dumpProbe(undeclared),
+        dumpProbe(declared),
+      ]),
+      {
+        importer,
+        server: makeServer(),
+        sources: ['dump'],
+        profiles: [profile],
+      },
+    );
+
+    await resolve(resolver, dataset);
+
+    expect(importer.import).toHaveBeenCalledWith([declared]);
+  });
+
+  it('does not fall back to another data model when the declared dump fails', async () => {
+    const declared = dump('declared', [profile]);
+    const other = dump('other', [otherProfile]);
+    const otherEndpoint = graphEndpoint('other', [otherProfile]);
+    const dataset = datasetOf(other, declared, otherEndpoint);
+    const failedImport = {
+      type: 'failed',
+      distribution: declared,
+      error: 'Parse error',
+    };
+    const importer = { import: vi.fn().mockResolvedValue(failedImport) };
+    const resolver = new ImportResolver(
+      inner(
+        dataset,
+        [dumpProbe(other), dumpProbe(declared), endpointProbe(otherEndpoint)],
+        otherEndpoint,
+      ),
+      {
+        importer,
+        server: makeServer(),
+        sources: ['dump', 'endpoint'],
+        profiles: [profile],
+      },
+    );
+
+    const probed = await resolver.probe(dataset);
+    const resolved = await resolver.resolve(probed);
+    const fallback = await resolver.resolveFallback(probed);
+
+    expect(importer.import).toHaveBeenCalledWith([declared]);
+    expect(resolved).toBeInstanceOf(NoDistributionAvailable);
+    expect(probed.fallback).toBeNull();
+    expect(fallback).toBeInstanceOf(NoDistributionAvailable);
+  });
+
+  it('reads a declared named graph rather than an undeclared dump listed first', async () => {
+    const undeclared = dump('undeclared');
+    const declaredEndpoint = graphEndpoint('profile', [profile]);
+    const otherEndpoint = graphEndpoint('other', [otherProfile]);
+    const dataset = datasetOf(undeclared, otherEndpoint, declaredEndpoint);
+    const importer = { import: vi.fn() };
+    const resolver = new ImportResolver(
+      // The inner resolver, not given the profiles, chose the other graph.
+      inner(
+        dataset,
+        [
+          dumpProbe(undeclared),
+          endpointProbe(otherEndpoint),
+          endpointProbe(declaredEndpoint),
+        ],
+        otherEndpoint,
+      ),
+      {
+        importer,
+        server: makeServer(),
+        sources: ['dump', 'endpoint'],
+        profiles: [profile],
+      },
+    );
+
+    const result = await resolve(resolver, dataset);
+
+    expect((result as ResolvedDistribution).distribution).toBe(
+      declaredEndpoint,
+    );
+    expect(declaredEndpoint.namedGraph).toBe(
+      'http://example.org/graph/profile',
+    );
+    expect(importer.import).not.toHaveBeenCalled();
+  });
+
+  it('keeps the eligible endpoint the inner resolver chose', async () => {
+    const first = graphEndpoint('first', [profile]);
+    const second = graphEndpoint('second', [profile]);
+    const dataset = datasetOf(first, second);
+    const resolver = new ImportResolver(
+      inner(dataset, [endpointProbe(first), endpointProbe(second)], second),
+      {
+        importer: { import: vi.fn() },
+        server: makeServer(),
+        profiles: [profile],
+      },
+    );
+
+    const probed = await resolver.probe(dataset);
+
+    expect(probed.source?.distribution).toBe(second);
+  });
+
+  it('skips an eligible endpoint that failed probing', async () => {
+    const down = graphEndpoint('down', [profile]);
+    const up = graphEndpoint('up', [profile]);
+    const dataset = datasetOf(down, up);
+    const failed = new SparqlProbeResult(
+      down.accessUrl.toString(),
+      new Response('', { status: 503 }),
+      0,
+      'application/sparql-results+json',
+    );
+    const resolver = new ImportResolver(
+      inner(dataset, [failed, endpointProbe(up)]),
+      {
+        importer: { import: vi.fn() },
+        server: makeServer(),
+        profiles: [profile],
+      },
+    );
+
+    const probed = await resolver.probe(dataset);
+
+    expect(probed.source?.distribution).toBe(up);
+  });
+
+  it('keeps using every distribution when none declares the profile', async () => {
+    const other = dump('other', [otherProfile]);
+    const undeclared = dump('undeclared');
+    const dataset = datasetOf(other, undeclared);
+    const importer = {
+      import: vi.fn().mockResolvedValue({ type: 'not-supported' }),
+    };
+    const resolver = new ImportResolver(
+      inner(dataset, [dumpProbe(other), dumpProbe(undeclared)]),
+      {
+        importer,
+        server: makeServer(),
+        sources: ['dump'],
+        profiles: [profile],
+      },
+    );
+
+    await resolve(resolver, dataset);
+
+    expect(importer.import).toHaveBeenCalledWith([other, undeclared]);
+  });
+});

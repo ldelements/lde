@@ -19,10 +19,11 @@ export interface RawMonitorConfig {
      */
     mediaType?: string;
     /**
-     * Specification the distribution conforms to, e.g.
-     * `https://www.w3.org/TR/sparql11-protocol/` for SPARQL endpoints.
+     * Specifications the distribution conforms to, e.g.
+     * `https://www.w3.org/TR/sparql11-protocol/` for SPARQL endpoints. One
+     * or a list.
      */
-    conformsTo?: string | URL;
+    conformsTo?: string | URL | readonly (string | URL)[];
   };
   /**
    * SPARQL query to run against SPARQL-endpoint distributions. Ignored for
@@ -115,11 +116,9 @@ export function normalizeConfig(raw: DistributionMonitorConfig): {
 function toDistribution(raw: RawMonitorConfig['distribution']): Distribution {
   const accessUrl =
     typeof raw.accessUrl === 'string' ? new URL(raw.accessUrl) : raw.accessUrl;
-  const conformsTo =
-    raw.conformsTo === undefined
-      ? undefined
-      : typeof raw.conformsTo === 'string'
-        ? new URL(raw.conformsTo)
-        : raw.conformsTo;
+  const declared = raw.conformsTo ?? [];
+  const conformsTo = (Array.isArray(declared) ? declared : [declared]).map(
+    (specification: string | URL) => new URL(specification),
+  );
   return new Distribution(accessUrl, raw.mediaType, conformsTo);
 }

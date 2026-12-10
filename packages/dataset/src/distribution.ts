@@ -1,7 +1,9 @@
 import { basename, extname, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { assertSafeIri } from './validation.js';
 
-const SPARQL_URI = 'https://www.w3.org/TR/sparql11-protocol/';
+/** The SPARQL 1.1 Protocol, which a SPARQL distribution conforms to. */
+export const SPARQL_URI = 'https://www.w3.org/TR/sparql11-protocol/';
 
 export const IANA_MEDIA_TYPE_PREFIX =
   'https://www.iana.org/assignments/media-types/';
@@ -20,10 +22,17 @@ export class Distribution {
   public byteSize?: number;
   public compressFormat?: string;
   public lastModified?: Date;
+  /**
+   * The named graph to query. Read from the access URL when that names exactly
+   * one graph with the SPARQL 1.1 Protocol’s `default-graph-uri` parameter;
+   * see {@link queryUrl}.
+   */
   public namedGraph?: string;
   public subjectFilter?: string;
 
   #localPath?: string;
+  /** The access URL without its `default-graph-uri`, when {@link namedGraph} was read from it. */
+  #urlWithoutGraph?: URL;
 
   /**
    * Absolute path of the file this distribution reads, set only by
@@ -67,25 +76,71 @@ export class Distribution {
   }
 
   /**
-   * @param accessUrl  Distribution access URL.
+   * The URL to send SPARQL queries to: while {@link namedGraph} is set, the
+   * {@link accessUrl} without the `default-graph-uri` parameter it named the
+   * graph with, so queries scope {@link namedGraph} themselves with `FROM`,
+   * which every server honours. Equal to {@link accessUrl} otherwise.
+   *
+   * Keep using {@link accessUrl} to identify the distribution: two
+   * distributions on one endpoint differ only in their graph.
+   */
+  public get queryUrl(): URL {
+    return this.#urlWithoutGraph !== undefined && this.namedGraph
+      ? this.#urlWithoutGraph
+      : this.accessUrl;
+  }
+
+  /**
+   * @param accessUrl  Distribution access URL. For a SPARQL distribution
+   *   whose URL names one absolute graph IRI with `default-graph-uri`, that
+   *   graph becomes {@link namedGraph}; any other graph parameters leave the
+   *   URL as declared.
    * @param mediaType  IANA media type URI per DCAT-AP 3.0
    *   (e.g. `https://www.iana.org/assignments/media-types/application/n-triples`),
    *   or a plain content type for convenience.
-   * @param conformsTo Specification the distribution conforms to.
+   * @param conformsTo Specifications the distribution conforms to, such as
+   *   the protocol it is accessed with and the application profiles of its
+   *   data.
    */
   constructor(
     public readonly accessUrl: URL,
     public readonly mediaType?: string,
-    public readonly conformsTo?: URL,
+    public readonly conformsTo: readonly URL[] = [],
   ) {
     this.mimeType = mediaType?.startsWith(IANA_MEDIA_TYPE_PREFIX)
       ? mediaType.slice(IANA_MEDIA_TYPE_PREFIX.length)
       : mediaType;
+
+    if (this.isSparql()) {
+      const graph = graphFromUrl(accessUrl);
+      if (graph !== undefined) {
+        this.namedGraph = graph;
+        this.#urlWithoutGraph = withoutParameter(
+          accessUrl,
+          'default-graph-uri',
+        );
+      }
+    }
+  }
+
+  /**
+   * Whether the distribution conforms to any of the given specifications.
+   * IRIs must match exactly: `https://example.org/profile/` is not
+   * `https://example.org/profile`.
+   */
+  public conformsToAny(specifications: readonly URL[]): boolean {
+    return this.conformsTo.some((declared) =>
+      specifications.some(
+        (specification) => specification.toString() === declared.toString(),
+      ),
+    );
   }
 
   public isSparql() {
     return (
-      (this.conformsTo?.toString() == SPARQL_URI ||
+      (this.conformsTo.some(
+        (specification) => specification.href === SPARQL_URI,
+      ) ||
         this.mimeType === 'application/sparql-query' ||
         this.mimeType === 'application/sparql-results+json') &&
       this.accessUrl !== null
@@ -96,9 +151,11 @@ export class Distribution {
     const distribution = new this(
       endpoint,
       IANA_MEDIA_TYPE_PREFIX + 'application/sparql-query',
-      new URL(SPARQL_URI),
+      [new URL(SPARQL_URI)],
     );
-    distribution.namedGraph = namedGraph;
+    if (namedGraph !== undefined) {
+      distribution.namedGraph = namedGraph;
+    }
 
     return distribution;
   }
@@ -166,3 +223,40 @@ const compressionMimeTypesByExtension: Record<string, string | undefined> = {
   '.gz': 'application/gzip',
   '.zip': 'application/zip',
 };
+
+/**
+ * The graph a SPARQL access URL names with one `default-graph-uri`, if that
+ * is an absolute IRI that can go into a `FROM` clause. Several graphs would
+ * make a merged default graph, which a single named graph cannot express, and
+ * `named-graph-uri` names graphs too: such URLs, and any other value, are left
+ * for the server to interpret.
+ */
+function graphFromUrl(url: URL): string | undefined {
+  const graphs = url.searchParams.getAll('default-graph-uri');
+  if (graphs.length !== 1 || url.searchParams.has('named-graph-uri')) {
+    return undefined;
+  }
+  const [graph] = graphs;
+  if (graph === undefined || !URL.canParse(graph)) return undefined;
+  try {
+    assertSafeIri(graph);
+  } catch {
+    return undefined;
+  }
+  return graph;
+}
+
+/**
+ * `url` without the query parameters named `name`, leaving the others exactly
+ * as written: rebuilding the query through URLSearchParams would re-encode
+ * them.
+ */
+function withoutParameter(url: URL, name: string): URL {
+  const kept = url.search
+    .slice(1)
+    .split('&')
+    .filter((pair) => !new URLSearchParams(pair).has(name));
+  const result = new URL(url);
+  result.search = kept.length > 0 ? `?${kept.join('&')}` : '';
+  return result;
+}

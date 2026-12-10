@@ -113,6 +113,14 @@ export interface DistributionResolver {
 
 export interface SparqlDistributionResolverOptions {
   timeout?: number;
+  /**
+   * Profiles the data must conform to, such as an application profile. Only
+   * the distributions {@link Dataset.distributionsConformingTo} returns for
+   * them are used: those that declare one of these profiles, if any does.
+   *
+   * @default [] – every distribution
+   */
+  profiles?: readonly URL[];
 }
 
 /**
@@ -128,9 +136,11 @@ export interface SparqlDistributionResolverOptions {
  */
 export class SparqlDistributionResolver implements DistributionResolver {
   private readonly timeout: number;
+  private readonly profiles: readonly URL[];
 
   constructor(options?: SparqlDistributionResolverOptions) {
     this.timeout = options?.timeout ?? 5000;
+    this.profiles = options?.profiles ?? [];
   }
 
   async probe(
@@ -145,13 +155,16 @@ export class SparqlDistributionResolver implements DistributionResolver {
       }),
     );
 
-    // Find first valid SPARQL endpoint.
+    // Find the first valid SPARQL endpoint among the eligible distributions;
+    // all are probed, so every probe result is still reported.
+    const eligible = new Set(dataset.distributionsConformingTo(this.profiles));
     let source: ProbedSource | null = null;
     for (let i = 0; i < dataset.distributions.length; i++) {
       const distribution = dataset.distributions[i];
       const result = results[i];
 
       if (
+        eligible.has(distribution) &&
         distribution.isSparql() &&
         result instanceof SparqlProbeResult &&
         result.isSuccess()

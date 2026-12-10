@@ -64,8 +64,37 @@ export class Dataset {
     });
   }
 
-  public getDownloadDistributions(): Distribution[] {
-    const downloadable = this.distributions.filter(
+  /**
+   * The distributions to read the dataset from when the data must conform to
+   * one of `profiles`, such as an application profile: those that declare one
+   * of `profiles` in {@link Distribution.conformsTo} if any does, otherwise
+   * all of them.
+   *
+   * A publisher who declares the profile on some distributions has said where
+   * that data is, so the others are left out, even as a fallback: they may
+   * hold other data models that would not conform. Without such a
+   * declaration nothing tells the distributions apart: `conformsTo` also
+   * lists protocols and formats, which say nothing about the data model.
+   *
+   * @param profiles The acceptable profiles; when empty, all distributions.
+   */
+  public distributionsConformingTo(profiles: readonly URL[]): Distribution[] {
+    const declaring = this.distributions.filter((distribution) =>
+      distribution.conformsToAny(profiles),
+    );
+    return declaring.length > 0 ? declaring : [...this.distributions];
+  }
+
+  /**
+   * The distributions that can be downloaded rather than queried, compressed
+   * ones first.
+   *
+   * @param profiles Narrow them first with {@link distributionsConformingTo}.
+   */
+  public getDownloadDistributions(
+    profiles: readonly URL[] = [],
+  ): Distribution[] {
+    const downloadable = this.distributionsConformingTo(profiles).filter(
       (distribution) => !distribution.isSparql(),
     );
 

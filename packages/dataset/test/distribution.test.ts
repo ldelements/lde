@@ -178,7 +178,17 @@ describe('Distribution.isSparql', () => {
     const distribution = new Distribution(
       new URL('http://example.org/sparql'),
       undefined,
-      new URL(SPARQL_URI),
+      [new URL(SPARQL_URI)],
+    );
+
+    expect(distribution.isSparql()).toBe(true);
+  });
+
+  it('is true when conformsTo lists a profile next to the SPARQL protocol', () => {
+    const distribution = new Distribution(
+      new URL('http://example.org/sparql'),
+      undefined,
+      [new URL('https://example.org/profile/'), new URL(SPARQL_URI)],
     );
 
     expect(distribution.isSparql()).toBe(true);
@@ -220,8 +230,150 @@ describe('Distribution.sparql', () => {
     );
 
     expect(distribution.isSparql()).toBe(true);
-    expect(distribution.conformsTo?.toString()).toBe(SPARQL_URI);
+    expect(distribution.conformsTo.map(String)).toEqual([SPARQL_URI]);
     expect(distribution.namedGraph).toBe('http://example.org/graph');
+  });
+});
+
+describe('Distribution.conformsToAny', () => {
+  const distribution = new Distribution(
+    new URL('http://example.org/data.nt'),
+    iana('application/n-triples'),
+    [new URL('https://example.org/profile/')],
+  );
+
+  it('is true when one of the specifications is declared', () => {
+    expect(
+      distribution.conformsToAny([
+        new URL('https://example.org/other/'),
+        new URL('https://example.org/profile/'),
+      ]),
+    ).toBe(true);
+  });
+
+  it('is false when none is declared', () => {
+    expect(
+      distribution.conformsToAny([new URL('https://example.org/other/')]),
+    ).toBe(false);
+  });
+
+  it('is false without declarations', () => {
+    expect(
+      new Distribution(new URL('http://example.org/data.nt')).conformsToAny([
+        new URL('https://example.org/profile/'),
+      ]),
+    ).toBe(false);
+  });
+});
+
+describe('Distribution graph from the access URL', () => {
+  const sparql = (url: string) =>
+    new Distribution(new URL(url), undefined, [new URL(SPARQL_URI)]);
+
+  it('reads one default-graph-uri as the named graph and leaves it out of the query URL', () => {
+    const distribution = sparql(
+      'https://example.org/sparql?default-graph-uri=https://example.org/graph/a',
+    );
+
+    expect(distribution.namedGraph).toBe('https://example.org/graph/a');
+    expect(distribution.queryUrl.toString()).toBe('https://example.org/sparql');
+    expect(distribution.accessUrl.toString()).toBe(
+      'https://example.org/sparql?default-graph-uri=https://example.org/graph/a',
+    );
+  });
+
+  it('decodes an encoded graph IRI and keeps other parameters', () => {
+    const distribution = sparql(
+      'https://example.org/sparql?key=1&default-graph-uri=https%3A%2F%2Fexample.org%2Fgraph%2Fa',
+    );
+
+    expect(distribution.namedGraph).toBe('https://example.org/graph/a');
+    expect(distribution.queryUrl.toString()).toBe(
+      'https://example.org/sparql?key=1',
+    );
+  });
+
+  it('keeps a URL with several default graphs as declared', () => {
+    const distribution = sparql(
+      'https://example.org/sparql?default-graph-uri=https://example.org/a&default-graph-uri=https://example.org/b',
+    );
+
+    expect(distribution.namedGraph).toBeUndefined();
+    expect(distribution.queryUrl).toBe(distribution.accessUrl);
+  });
+
+  it('keeps a URL that also names graphs as declared', () => {
+    const distribution = sparql(
+      'https://example.org/sparql?default-graph-uri=https://example.org/a&named-graph-uri=https://example.org/b',
+    );
+
+    expect(distribution.namedGraph).toBeUndefined();
+    expect(distribution.queryUrl).toBe(distribution.accessUrl);
+  });
+
+  it.each([
+    ['an empty graph', ''],
+    ['a relative graph', 'graph'],
+    ['a graph that cannot go into FROM', 'https://example.org/a+b'],
+  ])('keeps a URL with %s as declared', (_case, graph) => {
+    const distribution = sparql(
+      `https://example.org/sparql?default-graph-uri=${graph}`,
+    );
+
+    expect(distribution.namedGraph).toBeUndefined();
+    expect(distribution.queryUrl).toBe(distribution.accessUrl);
+  });
+
+  it('leaves the other parameters exactly as written', () => {
+    const distribution = sparql(
+      'https://example.org/sparql?token=a%20b&flag&default-graph-uri=https://example.org/g',
+    );
+
+    expect(distribution.queryUrl.toString()).toBe(
+      'https://example.org/sparql?token=a%20b&flag',
+    );
+  });
+
+  it('tolerates a malformed parameter next to the graph', () => {
+    const distribution = sparql(
+      'https://example.org/sparql?default-graph-uri=https://example.org/g&a%=1',
+    );
+
+    expect(distribution.queryUrl.toString()).toBe(
+      'https://example.org/sparql?a%=1',
+    );
+  });
+
+  it('keeps the graph when Distribution.sparql is given none', () => {
+    const distribution = Distribution.sparql(
+      new URL(
+        'https://example.org/sparql?default-graph-uri=https://example.org/g',
+      ),
+    );
+
+    expect(distribution.namedGraph).toBe('https://example.org/g');
+    expect(distribution.queryUrl.toString()).toBe('https://example.org/sparql');
+  });
+
+  it('queries the access URL as declared once the graph is cleared', () => {
+    const distribution = sparql(
+      'https://example.org/sparql?default-graph-uri=https://example.org/g',
+    );
+    distribution.namedGraph = undefined;
+
+    expect(distribution.queryUrl).toBe(distribution.accessUrl);
+  });
+
+  it('ignores the parameter on a download', () => {
+    const distribution = new Distribution(
+      new URL(
+        'https://example.org/data.nt?default-graph-uri=https://example.org/a',
+      ),
+      iana('application/n-triples'),
+    );
+
+    expect(distribution.namedGraph).toBeUndefined();
+    expect(distribution.queryUrl).toBe(distribution.accessUrl);
   });
 });
 

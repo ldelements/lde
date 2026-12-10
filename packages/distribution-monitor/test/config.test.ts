@@ -53,6 +53,29 @@ describe('normalizeConfig', () => {
     expect(normalized.monitors[0].sparqlQuery).toBe('ASK { ?s ?p ?o }');
   });
 
+  it('accepts a list of specifications the distribution conforms to', () => {
+    const normalized = normalizeConfig({
+      monitors: [
+        {
+          identifier: 'endpoint',
+          distribution: {
+            accessUrl: 'https://example.org/sparql',
+            conformsTo: [
+              'https://www.w3.org/TR/sparql11-protocol/',
+              new URL('https://example.org/profile/'),
+            ],
+          },
+        },
+      ],
+    });
+
+    expect(normalized.monitors[0].distribution.conformsTo.map(String)).toEqual([
+      'https://www.w3.org/TR/sparql11-protocol/',
+      'https://example.org/profile/',
+    ]);
+    expect(normalized.monitors[0].distribution.isSparql()).toBe(true);
+  });
+
   it('preserves URL objects', () => {
     const accessUrl = new URL('https://example.org/data.nt');
     const raw = {

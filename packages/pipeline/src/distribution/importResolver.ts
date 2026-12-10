@@ -9,7 +9,11 @@ import {
   ProbedDistributions,
   ResolvedDistribution,
 } from './resolver.js';
-import { NetworkError, type ProbeResultType } from '@lde/distribution-probe';
+import {
+  NetworkError,
+  SparqlProbeResult,
+  type ProbeResultType,
+} from '@lde/distribution-probe';
 import type { SourceKind } from '../stage.js';
 
 /**
@@ -54,6 +58,21 @@ export interface ImportResolverOptions {
    * @default ['endpoint', 'dump']
    */
   sources?: DistributionSources;
+  /**
+   * Profiles the data must conform to, such as an application profile. Only
+   * the distributions {@link Dataset.distributionsConformingTo} returns for
+   * them are used, as endpoint or as dump, and as fallback: those that declare
+   * one of these profiles, if any does. A dataset whose dump declares the
+   * profile is therefore never read from a dump of another data model when
+   * that dump fails.
+   *
+   * Pass the same profiles to the inner {@link SparqlDistributionResolver};
+   * an endpoint it chose outside them is replaced by the first eligible
+   * endpoint that passed probing.
+   *
+   * @default [] – every distribution
+   */
+  profiles?: readonly URL[];
 }
 
 /**
@@ -71,12 +90,14 @@ export interface ImportResolverOptions {
  */
 export class ImportResolver implements DistributionResolver {
   private readonly sources: readonly SourceKind[];
+  private readonly profiles: readonly URL[];
 
   constructor(
     private readonly inner: DistributionResolver,
     private readonly options: ImportResolverOptions,
   ) {
     this.sources = options.sources ?? ['endpoint', 'dump'];
+    this.profiles = options.profiles ?? [];
   }
 
   async probe(
@@ -89,7 +110,7 @@ export class ImportResolver implements DistributionResolver {
     // probe phase while still letting the pipeline fingerprint the dump it
     // would import.
     const available: Record<SourceKind, ProbedSource | null> = {
-      endpoint: probed.source,
+      endpoint: this.selectEndpoint(dataset, probed),
       dump: this.selectImportCandidate(dataset, probed.probeResults),
     };
     const [source = null, fallback = null] = this.sources
@@ -149,6 +170,38 @@ export class ImportResolver implements DistributionResolver {
   }
 
   /**
+   * The inner resolver’s SPARQL endpoint if it is eligible for
+   * {@link ImportResolverOptions.profiles}, otherwise the first eligible SPARQL
+   * distribution that passed probing, or `null`.
+   */
+  private selectEndpoint(
+    dataset: Dataset,
+    probed: ProbedDistributions,
+  ): ProbedSource | null {
+    if (this.profiles.length === 0) return probed.source;
+
+    const eligible = dataset
+      .distributionsConformingTo(this.profiles)
+      .filter((distribution) => distribution.isSparql());
+    if (
+      probed.source !== null &&
+      eligible.includes(probed.source.distribution)
+    ) {
+      return probed.source;
+    }
+
+    for (const distribution of eligible) {
+      const probeResult = probed.probeResults.find(
+        (result) => result.url === distribution.accessUrl.toString(),
+      );
+      if (probeResult instanceof SparqlProbeResult && probeResult.isSuccess()) {
+        return { distribution, probeResult };
+      }
+    }
+    return null;
+  }
+
+  /**
    * The preferred importable data dump and its probe result, or `null` if no
    * downloadable distribution passed probing.
    */
@@ -179,7 +232,7 @@ export class ImportResolver implements DistributionResolver {
     );
 
     return dataset
-      .getDownloadDistributions()
+      .getDownloadDistributions(this.profiles)
       .filter((d) => d.accessUrl && successfulUrls.has(d.accessUrl.toString()));
   }
 

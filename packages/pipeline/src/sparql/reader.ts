@@ -254,7 +254,9 @@ export class SparqlConstructReader implements Reader {
     distribution: Distribution,
     options?: ReadOptions,
   ): Promise<AsyncIterable<Quad>> {
-    const endpoint = distribution.accessUrl;
+    // The query scopes the graph itself (withDefaultGraph below), so the
+    // endpoint must not carry it as a protocol parameter.
+    const endpoint = distribution.queryUrl;
 
     let ast: QueryConstruct;
     if (this.preParsed) {

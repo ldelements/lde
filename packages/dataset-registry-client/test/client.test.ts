@@ -50,9 +50,10 @@ describe('Client', () => {
       expect(firstResult?.license).toEqual(
         new URL('http://creativecommons.org/licenses/by/4.0/'),
       );
-      expect(firstResult?.distributions[0]?.conformsTo).toEqual(
+      expect(firstResult?.distributions[0]?.conformsTo).toEqual([
         new URL('https://www.w3.org/TR/sparql11-protocol/'),
-      );
+      ]);
+      expect(firstResult?.distributions[1]?.conformsTo).toEqual([]);
       expect(firstResult?.publisher?.iri).toEqual(new URL('http://foo.org'));
       expect(firstResult?.publisher?.name).toEqual({ '': 'Foo Organization' });
       expect(firstResult?.creator[0]?.iri).toEqual(new URL('http://foo.org'));
@@ -118,6 +119,28 @@ describe('Client', () => {
       }
 
       expect(mediaTypes).toContain(undefined);
+    });
+
+    it('reads every specification a distribution conforms to, and its graph', async () => {
+      const results = await client.query({
+        $id: 'http://qux.org/id/dataset/qux',
+      });
+
+      const distributions = [];
+      for await (const dataset of results) {
+        distributions.push(...dataset.distributions);
+      }
+
+      expect(distributions).toHaveLength(1);
+      expect(distributions[0]?.conformsTo.map(String).sort()).toEqual([
+        'https://example.org/profile/',
+        'https://www.w3.org/TR/sparql11-protocol/',
+      ]);
+      expect(distributions[0]?.isSparql()).toBe(true);
+      expect(distributions[0]?.namedGraph).toBe('http://qux.org/graph/profile');
+      expect(distributions[0]?.queryUrl.toString()).toBe(
+        'http://qux.org/sparql',
+      );
     });
 
     it('throws an error for non-CONSTRUCT queries', async () => {
