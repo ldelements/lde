@@ -1,6 +1,6 @@
 {
   "name": "@lde/pipeline-console-reporter",
-  "version": "0.45.1",
+  "version": "0.46.0",
   "description": "Console progress reporter for @lde/pipeline",
   "repository": {
     "url": "git+https://github.com/ldelements/lde.git",
@@ -32,6 +32,6 @@
     "tslib": "^2.9.1"
   },
   "peerDependencies": {
-    "@lde/pipeline": "^0.54.1"
+    "@lde/pipeline": "^0.55.0"
   }
 }
