@@ -177,7 +177,7 @@ await pipeline.run();
 </tr>
 <tr>
   <td><a href="packages/cql2">@lde/cql2</a><br><a href="https://www.npmjs.com/package/@lde/cql2"><img src="https://img.shields.io/npm/v/@lde/cql2" alt="npm"></a></td>
-  <td>Reader for a subset of CQL2 JSON filters: checks a filter against the properties it may name and tests records against it</td>
+  <td>Reader and builder for a subset of CQL2 JSON filters: checks a filter against the properties it may name, tests records against it, and describes and builds it as conditions and groups</td>
 </tr>
 <tr>
   <td><a href="packages/text-normalization">@lde/text-normalization</a><br><a href="https://www.npmjs.com/package/@lde/text-normalization"><img src="https://img.shields.io/npm/v/@lde/text-normalization" alt="npm"></a></td>

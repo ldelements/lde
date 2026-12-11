@@ -80,9 +80,9 @@ export type CompiledFilter =
  * The filter is data from outside the program, so nothing about it is assumed.
  * Every mistake is collected, not only the first: a value that is not a CQL2
  * JSON object, an operator outside {@link Cql2Expression}, arguments of the
- * wrong shape, a property the lookup does not know or refuses, and an operator
- * that does not fit the property (`=` on a list, `a_contains` on a single
- * value).
+ * wrong shape, a blank value, a property the lookup does not know or refuses,
+ * and an operator that does not fit the property (`=` on a list, `a_contains`
+ * on a single value).
  */
 export function compileFilter(
   filter: unknown,
@@ -135,13 +135,13 @@ function compileExpression(
     case '=': {
       const read = propertyReader(op, args, false, queryables, problems);
       const [, expected] = args;
-      if (args.length === 2 && typeof expected !== 'string') {
+      if (args.length === 2 && !isNonBlankString(expected)) {
         problems.push(
-          `“=” compares a property to one string, got ${JSON.stringify(expected)}.`,
+          `“=” compares a property to one non-blank string, got ${JSON.stringify(expected)}.`,
         );
         return undefined;
       }
-      return read === undefined || typeof expected !== 'string'
+      return read === undefined || !isNonBlankString(expected)
         ? undefined
         : (record) => read(record).includes(expected);
     }
@@ -150,10 +150,10 @@ function compileExpression(
     case 'a_overlaps': {
       const read = propertyReader(op, args, op !== 'in', queryables, problems);
       const [, expected] = args;
-      if (!isNonEmptyStringList(expected)) {
+      if (!isNonBlankStringList(expected)) {
         if (args.length === 2) {
           problems.push(
-            `“${op}” compares a property to a list of one or more strings, got ${JSON.stringify(expected)}.`,
+            `“${op}” compares a property to a list of one or more non-blank strings, got ${JSON.stringify(expected)}.`,
           );
         }
         return undefined;
@@ -245,10 +245,12 @@ function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-function isNonEmptyStringList(value: unknown): value is readonly string[] {
+function isNonBlankStringList(value: unknown): value is readonly string[] {
   return (
-    Array.isArray(value) &&
-    value.length > 0 &&
-    value.every((entry) => typeof entry === 'string')
+    Array.isArray(value) && value.length > 0 && value.every(isNonBlankString)
   );
+}
+
+function isNonBlankString(value: unknown): value is string {
+  return typeof value === 'string' && value.trim() !== '';
 }

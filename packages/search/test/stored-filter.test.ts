@@ -493,7 +493,7 @@ describe('stored filters the schema cannot serve', () => {
       withFilter({ op: '=', args: ['plate', { property: 'genre' }] }),
     ).toEqual([
       'Stored filter 1: “=” takes two arguments, a { "property": … } and nothing else first, got ["plate",{"property":"genre"}].',
-      'Stored filter 1: “=” compares a property to one string, got {"property":"genre"}.',
+      'Stored filter 1: “=” compares a property to one non-blank string, got {"property":"genre"}.',
     ]);
     // A mistake inside a combination is reported once, where it is.
     expect(
@@ -505,7 +505,7 @@ describe('stored filters the schema cannot serve', () => {
       'Stored filter 1: operator "like" is not supported; use “and”, “or”, “=”, “in”, “a_contains” or “a_overlaps”.',
     ]);
     expect(withFilter(about('a_contains'))).toEqual([
-      'Stored filter 1: “a_contains” compares a property to a list of one or more strings, got [].',
+      'Stored filter 1: “a_contains” compares a property to a list of one or more non-blank strings, got [].',
     ]);
   });
 
