@@ -325,11 +325,6 @@ describe('shaclSampleStages', () => {
       (await shaclSampleStages({ shapesFile, ...options })).map(
         (stage) => stage.fingerprint,
       );
-    const plain = await fingerprints({});
-
-    expect(new Set(plain).size).toBe(plain.length);
-    expect(await fingerprints({})).toEqual(plain);
-    expect(await fingerprints({ samplesPerClass: 10 })).not.toEqual(plain);
     const validator: Validator = {
       validate: async () => ({ conforms: true, violations: 0 }),
       report: async () => ({
@@ -339,19 +334,27 @@ describe('shaclSampleStages', () => {
       }),
       fingerprint: async () => 'inner',
     };
-    expect(await fingerprints({ validator, onInvalid: 'skip' })).not.toEqual(
-      await fingerprints({ validator }),
-    );
-    expect(
-      await fingerprints({
+    // Built in parallel: each call parses the shapes file.
+    const [plain, again, ...variants] = await Promise.all([
+      fingerprints({}),
+      fingerprints({}),
+      fingerprints({ samplesPerClass: 10 }),
+      fingerprints({
         namespaceAliases: [
           { canonical: 'https://schema.org/', alias: 'http://schema.org/' },
         ],
       }),
-    ).not.toEqual(plain);
-    expect(
-      await fingerprints({ excludeResources: () => 'MINUS { ?s a ?o }' }),
-    ).not.toEqual(plain);
+      fingerprints({ excludeResources: () => 'MINUS { ?s a ?o }' }),
+    ]);
+    const [validated, skipping] = await Promise.all([
+      fingerprints({ validator }),
+      fingerprints({ validator, onInvalid: 'skip' }),
+    ]);
+
+    expect(new Set(plain).size).toBe(plain.length);
+    expect(again).toEqual(plain);
+    for (const variant of variants) expect(variant).not.toEqual(plain);
+    expect(skipping).not.toEqual(validated);
   });
 
   it('invokes excludeResources once per sh:targetClass when provided', async () => {
