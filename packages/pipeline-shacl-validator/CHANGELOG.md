@@ -1,3 +1,9 @@
+## 0.37.2 (2026-12-11)
+
+### 🩹 Fixes
+
+- **pipeline-shacl-validator:** require shacl-engine ^1.1.4 ([#1167](https://github.com/ldelements/lde/pull/1167))
+
 ## 0.37.1 (2026-12-11)
 
 ### 🧱 Updated Dependencies
