@@ -1,3 +1,9 @@
+## 0.29.1 (2026-12-11)
+
+### 🩹 Fixes
+
+- **pipeline-shacl-sampler:** fetch every target shape's path chains in each sample ([#1172](https://github.com/ldelements/lde/pull/1172))
+
 ## 0.29.0 (2026-12-11)
 
 ### 🚀 Features
