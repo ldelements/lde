@@ -1,6 +1,10 @@
 import { DataFactory, Parser, Store } from 'n3';
 import { describe, expect, it } from 'vitest';
-import { CanonicalizationLimitError, detectChange } from '../src/index.js';
+import {
+  canonicalHash,
+  CanonicalizationLimitError,
+  detectChange,
+} from '../src/index.js';
 
 const version = 'conversion-1';
 
@@ -113,3 +117,32 @@ function blankNodeLabels(document: Store): string[] {
     .filter((quad) => quad.object.termType === 'BlankNode')
     .map((quad) => quad.object.value);
 }
+
+describe('canonicalHash', () => {
+  it('hashes the same graph alike whatever its blank node labels and order', async () => {
+    const first = parse(
+      'ex:shape ex:property [ ex:path ex:a ], [ ex:path ex:b ] .',
+    );
+    const second = parse(
+      'ex:shape ex:property [ ex:path ex:b ], [ ex:path ex:a ] .',
+    );
+
+    expect(await canonicalHash([...second].reverse())).toBe(
+      await canonicalHash(first),
+    );
+  });
+
+  it('hashes different graphs differently', async () => {
+    expect(
+      await canonicalHash(parse('ex:shape ex:property [ ex:path ex:a ] .')),
+    ).not.toBe(
+      await canonicalHash(parse('ex:shape ex:property [ ex:path ex:b ] .')),
+    );
+  });
+
+  it('prefixes the hash with its method', async () => {
+    expect(await canonicalHash(parse('ex:a ex:b ex:c .'))).toMatch(
+      /^rdfc10-sha256:[0-9a-f]{64}$/,
+    );
+  });
+});

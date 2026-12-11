@@ -86,6 +86,12 @@ Filter the same way on every run; if you change the filter, bump `version`.
 
 An IRI is missing from the returned `Map` when no hash is stored, and also when more than one distinct hash is (a document written into two graphs). Either way you pass `undefined` to `detectChange` and write the document again. Picking one of the two hashes could report `unchanged` while the other copy is stale.
 
+### Hashing RDF yourself
+
+`canonicalHash(quads)` returns the hash `detectChange` takes, for any quads: the
+same for the same graph whatever its blank node labels or quad order. Use it to
+tell whether RDF you load changed, such as a shapes file.
+
 ### Documents that can’t be canonicalized
 
 RDFC-1.0 can blow up on documents with many indistinguishable blank nodes. `detectChange` then throws a `CanonicalizationLimitError`, so a hostile or accidental document can’t hang the caller. Write such a document without a hash; it returns `created` on every run. Any other error is passed through unchanged, so catch only this one:

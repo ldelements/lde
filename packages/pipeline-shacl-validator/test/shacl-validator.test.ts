@@ -1,9 +1,9 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { join } from 'node:path';
 import { readFileSync } from 'node:fs';
-import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { Parser } from 'n3';
+import { Parser, Writer as N3Writer } from 'n3';
 import type { Quad } from '@rdfjs/types';
 import { Dataset } from '@lde/dataset';
 import {
@@ -670,6 +670,55 @@ describe('ShaclValidator', () => {
       const content = await readFile(join(outputDir, entries[0]), 'utf-8');
       expect(content).not.toContain('ValidationResult');
       expect(content).toContain('ValidationReport');
+    });
+  });
+
+  describe('fingerprint', () => {
+    let directory: string;
+
+    beforeEach(async () => {
+      directory = await mkdtemp(join(tmpdir(), 'shacl-fingerprint-'));
+    });
+
+    afterEach(async () => {
+      await rm(directory, { recursive: true, force: true });
+    });
+
+    it('is the same for the same shapes in another serialization', async () => {
+      const nTriples = new N3Writer({ format: 'N-Triples' }).quadsToString(
+        parseFixture('shapes.ttl').reverse(),
+      );
+      const copy = join(directory, 'shapes.nt');
+      await writeFile(copy, nTriples);
+
+      expect(await new ShaclValidator({ shapesFile: copy }).fingerprint()).toBe(
+        await new ShaclValidator({ shapesFile }).fingerprint(),
+      );
+    });
+
+    it('differs for different shapes', async () => {
+      expect(
+        await new ShaclValidator({
+          shapesFile: join(__dirname, 'fixtures', 'shapes-sparql.ttl'),
+        }).fingerprint(),
+      ).not.toBe(await new ShaclValidator({ shapesFile }).fingerprint());
+    });
+
+    it('differs for different conformanceDisallows', async () => {
+      expect(
+        await new ShaclValidator({
+          shapesFile,
+          conformanceDisallows: [severity.violation],
+        }).fingerprint(),
+      ).not.toBe(await new ShaclValidator({ shapesFile }).fingerprint());
+    });
+
+    it('rejects when the shapes cannot be loaded', async () => {
+      await expect(
+        new ShaclValidator({
+          shapesFile: join(directory, 'missing.ttl'),
+        }).fingerprint(),
+      ).rejects.toThrow();
     });
   });
 });

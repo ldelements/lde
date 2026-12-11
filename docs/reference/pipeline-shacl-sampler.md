@@ -75,6 +75,14 @@ and excludes blank-node subjects at the endpoint: the selector would drop
 them client-side anyway (no stable identity), but only after fetching
 them.
 
+Each stage carries a `fingerprint` of the queries it sends, the number of
+samples and this package’s version. With a
+[provenance store](../guide/skip-unchanged-datasets), a pipeline reprocesses
+every dataset when that changes, so a shapes file whose paths changed, or a
+new version of this package, resamples datasets whose data did not change.
+The wrapper that rewrites [namespace aliases](#namespace-aliases) adds the
+aliases to the validator’s fingerprint.
+
 ## Which instances are sampled
 
 A class can hold both described instances and bare ones. In a heritage

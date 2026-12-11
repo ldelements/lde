@@ -1,7 +1,7 @@
-import { createReadStream } from 'node:fs';
+import { createReadStream, readFileSync } from 'node:fs';
 import { mkdir, rm, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { Dataset, Distribution } from '@lde/dataset';
 import {
   createHostLimiter,
@@ -173,6 +173,13 @@ export interface PipelineOptions<Out = Quad> {
    * never parsed or ordered. Required when {@link provenanceStore} is set (a
    * skip-enabled pipeline with no version would silently freeze); ignored
    * otherwise.
+   *
+   * The pipeline stores it combined with what else decides the output, so
+   * that a change to any of it reprocesses every dataset without a rotation:
+   * the version of `@lde/pipeline`, the name and
+   * {@link StageOptions.fingerprint} of every stage, and the
+   * {@link Validator.fingerprint} of every validator. Rotate it only for
+   * changes these don’t cover, such as your own code.
    */
   pipelineVersion?: string;
   /**
@@ -435,6 +442,10 @@ class DatasetTransformWriter implements RunWriter {
   }
 }
 
+const { version: packageVersion } = JSON.parse(
+  readFileSync(new URL('../package.json', import.meta.url), 'utf8'),
+) as { version: string };
+
 export class Pipeline<Out = Quad> {
   private readonly name: string;
   private readonly datasetSelector: DatasetSelector;
@@ -531,6 +542,9 @@ export class Pipeline<Out = Quad> {
     // process fine, but the records would be lost and skip-unchanged would
     // silently never engage on any later run.
     await this.provenanceStore?.check?.();
+    const logicVersion = this.provenanceStore
+      ? await this.logicVersion()
+      : undefined;
 
     const selectStart = Date.now();
     const datasets = await this.datasetSelector.select();
@@ -581,6 +595,7 @@ export class Pipeline<Out = Quad> {
           runWriter,
           context,
           recordsAwaitingCommit,
+          logicVersion,
         );
       }
       // Committing an empty selection would hand every writer an empty
@@ -627,11 +642,36 @@ export class Pipeline<Out = Quad> {
     });
   }
 
+  /**
+   * The version stored with every dataset’s record: the consumer’s
+   * {@link PipelineOptions.pipelineVersion}, then a hash of everything else
+   * that decides the output (see there).
+   */
+  private async logicVersion(): Promise<string> {
+    const stages = [...allStages(this.stages)]
+      .map((stage) => JSON.stringify([stage.name, stage.fingerprint ?? null]))
+      .sort();
+    const validators = await Promise.all(
+      [...this.validators()].map((validator) => validator.fingerprint()),
+    );
+    const logic = createHash('sha256')
+      .update(
+        JSON.stringify({
+          pipeline: packageVersion,
+          stages,
+          validators: validators.sort(),
+        }),
+      )
+      .digest('hex');
+    return `${this.pipelineVersion!}+logic=${logic}`;
+  }
+
   private async processDataset(
     dataset: Dataset,
     runWriter: RunWriter<Out>,
     context: RunContext,
     recordsAwaitingCommit: RecordAwaitingCommit[] | undefined,
+    logicVersion: string | undefined,
   ): Promise<void> {
     const { runId } = context;
     const datasetStart = Date.now();
@@ -712,7 +752,7 @@ export class Pipeline<Out = Quad> {
         !shouldReprocess(
           {
             sourceFingerprint: fingerprint,
-            pipelineVersion: this.pipelineVersion!,
+            pipelineVersion: logicVersion!,
           },
           stored,
         )
@@ -784,6 +824,7 @@ export class Pipeline<Out = Quad> {
           fingerprint,
           'failed',
           recordsAwaitingCommit,
+          logicVersion,
         );
         skip({ code: 'noDistributionAvailable', message: resolved.message });
         return;
@@ -936,6 +977,7 @@ export class Pipeline<Out = Quad> {
       fingerprint,
       stageFailed ? 'failed' : 'success',
       recordsAwaitingCommit,
+      logicVersion,
     );
     if (!stageFailed && unread !== undefined) {
       for (const entry of unread.entries()) {
@@ -1007,11 +1049,13 @@ export class Pipeline<Out = Quad> {
     fingerprint: string | null,
     status: ProcessingRecord['status'],
     recordsAwaitingCommit: RecordAwaitingCommit[] | undefined,
+    logicVersion: string | undefined,
   ): Promise<void> {
-    if (!this.provenanceStore) return;
+    // Set exactly when a provenance store is.
+    if (logicVersion === undefined) return;
     const record: ProcessingRecord = {
       sourceFingerprint: fingerprint,
-      pipelineVersion: this.pipelineVersion!,
+      pipelineVersion: logicVersion,
       generatedAt: new Date().toISOString(),
       status,
     };
@@ -1047,11 +1091,7 @@ export class Pipeline<Out = Quad> {
     runId: string,
     dataset: Dataset,
   ): Promise<void> {
-    const validators = new Set<Validator>();
-    for (const stage of allStages(this.stages)) {
-      if (stage.validator) validators.add(stage.validator);
-    }
-    for (const validator of validators) {
+    for (const validator of this.validators()) {
       const report = await validator.report(dataset);
       this.report(runId, { type: 'datasetValidated', dataset, report });
     }
@@ -1059,6 +1099,13 @@ export class Pipeline<Out = Quad> {
 
   // Walks every stage and sub-stage to collect validators; it reads only
   // `validator`/`stages`, never output, so it is agnostic to the item type.
+  private validators(): Set<Validator> {
+    const validators = new Set<Validator>();
+    for (const stage of allStages(this.stages)) {
+      if (stage.validator) validators.add(stage.validator);
+    }
+    return validators;
+  }
 
   /**
    * The writer a stage's merged output is written through: the open run

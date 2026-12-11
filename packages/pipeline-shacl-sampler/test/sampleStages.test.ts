@@ -9,6 +9,7 @@ import {
   buildSubjectSelectorQuery,
   shaclSampleStages,
   wrapValidatorWithAliasNormalization,
+  type ShaclSampleStagesOptions,
 } from '../src/sampleStages.js';
 import type { TargetShape } from '../src/pathExtractor.js';
 
@@ -177,6 +178,7 @@ describe('wrapValidatorWithAliasNormalization', () => {
       async report() {
         return { conforms: true, violations: 0, quadsValidated: 0 };
       },
+      fingerprint: async () => 'inner',
     };
     return { validator, seen };
   }
@@ -239,12 +241,27 @@ describe('wrapValidatorWithAliasNormalization', () => {
         reports.push(dataset);
         return { conforms: true, violations: 7, quadsValidated: 42 };
       },
+      fingerprint: async () => 'inner',
     };
     const wrapped = wrapValidatorWithAliasNormalization(inner, aliases);
     const dataset = { iri: 'urn:test' } as unknown as Dataset;
     const result = await wrapped.report(dataset);
     expect(reports[0]).toBe(dataset);
     expect(result).toMatchObject({ violations: 7, quadsValidated: 42 });
+  });
+
+  it('fingerprints the inner validator together with the aliases', async () => {
+    const { validator } = captureValidator();
+    const fingerprint = (aliasList: typeof aliases) =>
+      wrapValidatorWithAliasNormalization(validator, aliasList).fingerprint();
+
+    expect(await fingerprint(aliases)).toContain('inner');
+    expect(await fingerprint(aliases)).not.toBe(
+      await fingerprint([
+        { canonical: 'https://schema.org/', alias: 'https://schema.org/' },
+        ...aliases,
+      ]),
+    );
   });
 });
 
@@ -277,6 +294,7 @@ describe('shaclSampleStages', () => {
       async report() {
         return { conforms: true, violations: 0, quadsValidated: 0 };
       },
+      fingerprint: async () => 'inner',
     };
     const [firstStage] = await shaclSampleStages({
       shapesFile,
@@ -300,6 +318,40 @@ describe('shaclSampleStages', () => {
       {} as Dataset,
     );
     expect(seen[0]?.[0]?.predicate.value).toBe('https://schema.org/creator');
+  });
+
+  it('fingerprints each stage by the queries it sends', async () => {
+    const fingerprints = async (options: Partial<ShaclSampleStagesOptions>) =>
+      (await shaclSampleStages({ shapesFile, ...options })).map(
+        (stage) => stage.fingerprint,
+      );
+    const plain = await fingerprints({});
+
+    expect(new Set(plain).size).toBe(plain.length);
+    expect(await fingerprints({})).toEqual(plain);
+    expect(await fingerprints({ samplesPerClass: 10 })).not.toEqual(plain);
+    const validator: Validator = {
+      validate: async () => ({ conforms: true, violations: 0 }),
+      report: async () => ({
+        conforms: true,
+        violations: 0,
+        quadsValidated: 0,
+      }),
+      fingerprint: async () => 'inner',
+    };
+    expect(await fingerprints({ validator, onInvalid: 'skip' })).not.toEqual(
+      await fingerprints({ validator }),
+    );
+    expect(
+      await fingerprints({
+        namespaceAliases: [
+          { canonical: 'https://schema.org/', alias: 'http://schema.org/' },
+        ],
+      }),
+    ).not.toEqual(plain);
+    expect(
+      await fingerprints({ excludeResources: () => 'MINUS { ?s a ?o }' }),
+    ).not.toEqual(plain);
   });
 
   it('invokes excludeResources once per sh:targetClass when provided', async () => {
@@ -327,6 +379,7 @@ describe('shaclSampleStages', () => {
       async report() {
         return { conforms: true, violations: 0, quadsValidated: 0 };
       },
+      fingerprint: async () => 'inner',
     };
     const stages = await shaclSampleStages({
       shapesFile,

@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import {
   aliasVariants,
   Stage,
@@ -17,6 +18,10 @@ import { DataFactory } from 'n3';
 import { extractTargetShapes, type TargetShape } from './pathExtractor.js';
 
 const { namedNode, quad } = DataFactory;
+
+const { version: packageVersion } = JSON.parse(
+  readFileSync(new URL('../package.json', import.meta.url), 'utf8'),
+) as { version: string };
 
 type OnInvalid = NonNullable<StageOptions['validation']>['onInvalid'];
 
@@ -116,24 +121,36 @@ export async function shaclSampleStages(
     : undefined;
   const shapes = await extractTargetShapes(options.shapesFile);
 
-  return shapes.map(
-    (shape) =>
-      new Stage({
-        name: `shacl-sample-${localName(shape.targetClass.value)}`,
-        itemSelector: subjectSelector(
-          shape,
-          samplesPerClass,
-          namespaceAliases,
-          options.excludeResources?.(shape.targetClass),
-        ),
-        readers: new SparqlConstructReader({
-          query: buildSampleQuery(shape),
-        }),
-        batchSize,
-        maxConcurrency,
-        validation,
+  return shapes.map((shape) => {
+    const excludeFilter = options.excludeResources?.(shape.targetClass);
+    const query = buildSampleQuery(shape);
+    return new Stage({
+      name: `shacl-sample-${localName(shape.targetClass.value)}`,
+      itemSelector: subjectSelector(
+        shape,
+        samplesPerClass,
+        namespaceAliases,
+        excludeFilter,
+      ),
+      readers: new SparqlConstructReader({ query }),
+      batchSize,
+      maxConcurrency,
+      validation,
+      // What decides which resources are sampled and which of their triples
+      // are read, so a change to the shapes’ paths or to this package
+      // reprocesses the datasets. The distribution’s own filters vary per
+      // dataset and are left out.
+      fingerprint: JSON.stringify({
+        sampler: packageVersion,
+        samplesPerClass,
+        namespaceAliases,
+        onInvalid: validation?.onInvalid,
+        targetClass: shape.targetClass.value,
+        excludeFilter,
+        query,
       }),
-  );
+    });
+  });
 }
 
 /**
@@ -332,6 +349,12 @@ export function wrapValidatorWithAliasNormalization(
     },
     report(dataset: Dataset): Promise<ValidationReport> {
       return inner.report(dataset);
+    },
+    async fingerprint(): Promise<string> {
+      return JSON.stringify({
+        validator: await inner.fingerprint(),
+        namespaceAliases,
+      });
     },
   };
 }

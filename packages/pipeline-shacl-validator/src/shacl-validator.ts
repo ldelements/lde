@@ -1,6 +1,8 @@
 import { randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import type { Quad } from '@rdfjs/types';
 import type { Dataset } from '@lde/dataset';
+import { canonicalHash } from '@lde/change-detection';
 
 import type {
   Validator,
@@ -17,6 +19,10 @@ import { validations as sparqlValidations } from 'shacl-engine/sparql.js';
 import rdf from 'rdf-ext';
 import { rdfDereferencer } from 'rdf-dereference';
 import { skolemizeReport } from './skolemize-report.js';
+
+const { version: packageVersion } = JSON.parse(
+  readFileSync(new URL('../package.json', import.meta.url), 'utf8'),
+) as { version: string };
 
 const shacl = 'http://www.w3.org/ns/shacl#';
 const rdfType = 'http://www.w3.org/1999/02/22-rdf-syntax-ns#type';
@@ -216,6 +222,21 @@ export class ShaclValidator implements Validator {
       violations: acc.violations,
       quadsValidated: acc.quadsValidated,
     };
+  }
+
+  /**
+   * Changes with the loaded shapes – hashed as RDF, so reformatting the file
+   * changes nothing – with {@link ShaclValidatorOptions.conformanceDisallows}
+   * and with this package’s version. Loads the shapes the validation will use,
+   * so a shapes file that changes during the run cannot be hashed in one
+   * version and applied in another.
+   */
+  async fingerprint(): Promise<string> {
+    return JSON.stringify({
+      validator: packageVersion,
+      shapes: await canonicalHash(await this.getShapes()),
+      conformanceDisallows: [...this.disallowedSeverities].sort(),
+    });
   }
 
   /**

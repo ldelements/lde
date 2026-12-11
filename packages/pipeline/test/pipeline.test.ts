@@ -35,6 +35,7 @@ import type { DatasetSelector } from '../src/selector.js';
 import { sourceFingerprint } from '../src/provenance/sourceFingerprint.js';
 import type { ProvenanceStore } from '../src/provenance/store.js';
 import type { ProcessingRecord } from '../src/provenance/record.js';
+import type { Validator } from '../src/validator.js';
 import { Paginator } from '@lde/dataset-registry-client';
 import { DataFactory } from 'n3';
 import type { Quad } from '@rdfjs/types';
@@ -1556,6 +1557,7 @@ describe('Pipeline', () => {
       const validator = {
         validate: vi.fn().mockResolvedValue({ conforms: true, violations: 0 }),
         report: vi.fn().mockResolvedValue(report),
+        fingerprint: async () => 'fake',
       };
       const stage = new Stage({
         name: 'stage1',
@@ -3290,6 +3292,73 @@ describe('Pipeline', () => {
       };
     }
 
+    /**
+     * Process the dataset once with these stages, into an empty store, and
+     * return the record the run stored: what a next run compares against.
+     */
+    async function recordOfFirstRun(
+      stages: Stage[],
+      pipelineVersion = 'v1',
+    ): Promise<ProcessingRecord> {
+      const store = makeStore(null);
+      await new Pipeline({
+        datasetSelector: makeDatasetSelector(dataset),
+        stages,
+        writers: writer,
+        distributionResolver: makeDumpResolver(),
+        provenanceStore: store,
+        pipelineVersion,
+      }).run();
+      return store.set.mock.calls[0][1];
+    }
+
+    /** A validator that conforms, with the given fingerprint. */
+    function makeValidator(fingerprint: () => Promise<string>): Validator {
+      return {
+        validate: async () => ({ conforms: true, violations: 0 }),
+        report: async () => ({
+          conforms: true,
+          violations: 0,
+          quadsValidated: 0,
+        }),
+        fingerprint,
+      };
+    }
+
+    /** A stage that does nothing, with the given fingerprint and validator. */
+    function makeLogicStage(
+      fingerprint: string | undefined,
+      validator?: Validator,
+    ): Stage {
+      const stage = new Stage({
+        name: 'stage1',
+        readers: [],
+        fingerprint,
+        validation: validator ? { validator } : undefined,
+      });
+      vi.spyOn(stage, 'run').mockResolvedValue(undefined);
+      return stage;
+    }
+
+    /** Whether a pipeline with these stages skips a dataset last processed
+     *  under `stored`. */
+    async function skips(
+      stages: Stage[],
+      stored: ProcessingRecord,
+      pipelineVersion = 'v1',
+    ): Promise<boolean> {
+      const store = makeStore(stored);
+      await new Pipeline({
+        datasetSelector: makeDatasetSelector(dataset),
+        stages,
+        writers: writer,
+        distributionResolver: makeDumpResolver(),
+        provenanceStore: store,
+        pipelineVersion,
+      }).run();
+      return store.set.mock.calls.length === 0;
+    }
+
     it('throws when a store is configured without a pipelineVersion', () => {
       expect(
         () =>
@@ -3307,12 +3376,7 @@ describe('Pipeline', () => {
 
     it('skips an unchanged dataset before importing', async () => {
       const resolver = makeDumpResolver();
-      const store = makeStore({
-        sourceFingerprint: currentFingerprint,
-        pipelineVersion: 'v1',
-        generatedAt: '2026-06-01T00:00:00.000Z',
-        status: 'success',
-      });
+      const store = makeStore(await recordOfFirstRun([makeStage('stage1')]));
       const stage = makeStage('stage1');
       const reporter = makeReporter();
 
@@ -3346,12 +3410,7 @@ describe('Pipeline', () => {
       // A dataset skipped as unchanged is still a member of the selection: a
       // writer’s registry-membership sweep must not delete its documents.
       const resolver = makeDumpResolver();
-      const store = makeStore({
-        sourceFingerprint: currentFingerprint,
-        pipelineVersion: 'v1',
-        generatedAt: '2026-06-01T00:00:00.000Z',
-        status: 'success',
-      });
+      const store = makeStore(await recordOfFirstRun([makeStage('stage1')]));
       let sourcesAtCommit: string[] = [];
       const capturingWriter: Writer = {
         openRun: async (context) => ({
@@ -3399,7 +3458,7 @@ describe('Pipeline', () => {
         dataset.iri,
         expect.objectContaining({
           sourceFingerprint: currentFingerprint,
-          pipelineVersion: 'v1',
+          pipelineVersion: expect.stringMatching(/^v1\+logic=[0-9a-f]{64}$/),
           status: 'success',
         }),
       );
@@ -3407,12 +3466,7 @@ describe('Pipeline', () => {
 
     it('reprocesses when the stored pipelineVersion differs', async () => {
       const resolver = makeDumpResolver();
-      const store = makeStore({
-        sourceFingerprint: currentFingerprint,
-        pipelineVersion: 'v1',
-        generatedAt: '2026-06-01T00:00:00.000Z',
-        status: 'success',
-      });
+      const store = makeStore(await recordOfFirstRun([makeStage('stage1')]));
       const stage = makeStage('stage1');
 
       const pipeline = new Pipeline({
@@ -3430,8 +3484,122 @@ describe('Pipeline', () => {
       expect(stage.run).toHaveBeenCalledTimes(1);
       expect(store.set).toHaveBeenCalledWith(
         dataset.iri,
-        expect.objectContaining({ pipelineVersion: 'v2', status: 'success' }),
+        expect.objectContaining({
+          pipelineVersion: expect.stringMatching(/^v2\+logic=/),
+          status: 'success',
+        }),
       );
+    });
+
+    it('reprocesses when a stage’s fingerprint differs', async () => {
+      const stored = await recordOfFirstRun([makeLogicStage('queries-1')]);
+
+      expect(await skips([makeLogicStage('queries-1')], stored)).toBe(true);
+      expect(await skips([makeLogicStage('queries-2')], stored)).toBe(false);
+    });
+
+    it('reprocesses when a stage is added', async () => {
+      const stored = await recordOfFirstRun([makeStage('stage1')]);
+
+      expect(
+        await skips([makeStage('stage1'), makeStage('stage2')], stored),
+      ).toBe(false);
+    });
+
+    it('reprocesses when a validator’s fingerprint differs', async () => {
+      const stored = await recordOfFirstRun([
+        makeLogicStage(
+          undefined,
+          makeValidator(async () => 'shapes-1'),
+        ),
+      ]);
+
+      expect(
+        await skips(
+          [
+            makeLogicStage(
+              undefined,
+              makeValidator(async () => 'shapes-1'),
+            ),
+          ],
+          stored,
+        ),
+      ).toBe(true);
+      expect(
+        await skips(
+          [
+            makeLogicStage(
+              undefined,
+              makeValidator(async () => 'shapes-2'),
+            ),
+          ],
+          stored,
+        ),
+      ).toBe(false);
+    });
+
+    it('asks each validator for its fingerprint once per run', async () => {
+      const fingerprint = vi.fn(async () => 'shapes-1');
+      const validator = makeValidator(fingerprint);
+      const store = makeStore(null);
+
+      await new Pipeline({
+        datasetSelector: makeDatasetSelector(
+          makeDataset('http://example.org/dataset/1'),
+          makeDataset('http://example.org/dataset/2'),
+        ),
+        stages: [
+          makeLogicStage(undefined, validator),
+          new Stage({
+            name: 'stage2',
+            readers: [],
+            validation: { validator },
+          }),
+        ],
+        writers: writer,
+        distributionResolver: makeDumpResolver(),
+        provenanceStore: store,
+        pipelineVersion: 'v1',
+      }).run();
+
+      expect(fingerprint).toHaveBeenCalledTimes(1);
+    });
+
+    it('fails the run when a validator cannot fingerprint, before selecting datasets', async () => {
+      const datasetSelector = makeDatasetSelector(dataset);
+      const select = vi.spyOn(datasetSelector, 'select');
+
+      await expect(
+        new Pipeline({
+          datasetSelector,
+          stages: [
+            makeLogicStage(
+              undefined,
+              makeValidator(async () => {
+                throw new Error('Shapes unreachable');
+              }),
+            ),
+          ],
+          writers: writer,
+          distributionResolver: makeDumpResolver(),
+          provenanceStore: makeStore(null),
+          pipelineVersion: 'v1',
+        }).run(),
+      ).rejects.toThrow('Shapes unreachable');
+      expect(select).not.toHaveBeenCalled();
+    });
+
+    it('asks no validator for a fingerprint without a store', async () => {
+      const fingerprint = vi.fn(async () => 'shapes-1');
+
+      await new Pipeline({
+        datasetSelector: makeDatasetSelector(dataset),
+        stages: [makeLogicStage(undefined, makeValidator(fingerprint))],
+        writers: writer,
+        distributionResolver: makeDumpResolver(),
+      }).run();
+
+      expect(fingerprint).not.toHaveBeenCalled();
     });
 
     it('records a failed outcome when no distribution resolves', async () => {
@@ -3938,7 +4106,7 @@ describe('Pipeline', () => {
           dataset1.iri,
           expect.objectContaining({
             sourceFingerprint: currentFingerprint,
-            pipelineVersion: 'v1',
+            pipelineVersion: expect.stringMatching(/^v1\+logic=/),
             status: 'success',
           }),
         );

@@ -62,13 +62,17 @@ export async function detectChange(
 
 const method = 'rdfc10-sha256';
 
-async function contentHash(document: DatasetCore): Promise<string> {
-  const content = [...document].filter(
-    (quad) =>
-      !quad.predicate.equals(contentHashPredicate) &&
-      !quad.predicate.equals(hashVersionPredicate),
-  );
-  const canonical = await canonize(content.map(toCanonizeQuad), {
+/**
+ * Hash RDF content regardless of how it is serialized: RDFC-1.0
+ * canonicalization, so blank node labels and quad order do not matter, then
+ * SHA-256.
+ *
+ * @returns The hash, prefixed with the hashing method, e.g. `rdfc10-sha256:…`.
+ * @throws {CanonicalizationLimitError} When the content is too costly to
+ *   canonicalize.
+ */
+export async function canonicalHash(quads: Iterable<Quad>): Promise<string> {
+  const canonical = await canonize(Array.from(quads, toCanonizeQuad), {
     algorithm: 'RDFC-1.0',
   }).catch((error: unknown) => {
     // rdf-canonize signals its work limit with a plain Error.
@@ -81,6 +85,16 @@ async function contentHash(document: DatasetCore): Promise<string> {
     throw error;
   });
   return `${method}:${createHash('sha256').update(canonical).digest('hex')}`;
+}
+
+async function contentHash(document: DatasetCore): Promise<string> {
+  return canonicalHash(
+    [...document].filter(
+      (quad) =>
+        !quad.predicate.equals(contentHashPredicate) &&
+        !quad.predicate.equals(hashVersionPredicate),
+    ),
+  );
 }
 
 function toCanonizeQuad(quad: Quad) {

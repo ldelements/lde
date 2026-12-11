@@ -12,9 +12,9 @@ export default mergeConfig(
         thresholds: {
           autoUpdate: true,
           functions: 99.5,
-          lines: 99.4,
-          branches: 97.47,
-          statements: 99.25,
+          lines: 99.41,
+          branches: 97.48,
+          statements: 99.26,
         },
       },
     },
