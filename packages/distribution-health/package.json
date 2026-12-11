@@ -26,7 +26,7 @@
   "dependencies": {
     "@lde/distribution-probe": "^0.9.0",
     "@lde/sparql-importer": "^0.12.0",
-    "tslib": "^2.3.0"
+    "tslib": "^2.9.1"
   },
   "devDependencies": {
     "@lde/dataset": "^0.11.0"

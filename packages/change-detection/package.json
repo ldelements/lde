@@ -30,7 +30,7 @@
     "fetch-sparql-endpoint": "^7.3.0",
     "n3": "^2.13.12",
     "rdf-canonize": "^5.0.0",
-    "tslib": "^2.3.0"
+    "tslib": "^2.9.1"
   },
   "devDependencies": {
     "testcontainers": "^12.2.2"

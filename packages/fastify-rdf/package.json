@@ -32,7 +32,7 @@
     "n3": "^2.13.12",
     "rdf-parse": "^5.0.0",
     "rdf-serialize": "^5.1.0",
-    "tslib": "^2.3.0"
+    "tslib": "^2.9.1"
   },
   "devDependencies": {
     "@rdfjs/types": "^2.0.0",

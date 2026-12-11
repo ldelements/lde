@@ -32,7 +32,7 @@
     "@lde/search-api-graphql": "^0.57.1",
     "@lde/search-typesense": "^0.71.1",
     "@whatwg-node/server": "^0.13.3",
-    "tslib": "^2.3.0",
+    "tslib": "^2.9.1",
     "typesense": "^3.3.0"
   },
   "nx": {
