@@ -11,7 +11,10 @@ with a CONSTRUCT reader that, for every path chain the SHACL declares
 (walked recursively through `sh:node`, `sh:class`,
 `sh:qualifiedValueShape`, and `sh:or` branches, stopping at leaf
 constraints or shape cycles), pulls in the triples reachable along that
-chain’s terminal node. The resulting quads are a sample subgraph rich
+chain’s terminal node. Every stage walks the chains of all target shapes,
+not only those of its own class: a sampled instance of one class can be an
+instance of another too, and the validator checks it against that class’s
+shape as well. The resulting quads are a sample subgraph rich
 enough for
 [`@lde/pipeline-shacl-validator`](./pipeline-shacl-validator) to
 validate without false-positive ‘missing nested node’ violations.
