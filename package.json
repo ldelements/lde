@@ -46,7 +46,7 @@
     "jiti": "2.7.0",
     "jsonc-eslint-parser": "^3.3.0",
     "lint-staged": "^17.6.3",
-    "mermaid": "^12.2.0",
+    "mermaid": "^12.4.1",
     "nock": "^15.0.7",
     "nx": "24.0.7",
     "prettier": "^3.9.10",
