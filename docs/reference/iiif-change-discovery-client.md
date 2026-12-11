@@ -71,7 +71,7 @@ Save the checkpoint only once you have applied every change the walk yielded. A 
 
 ## Bounds
 
-Memory is bounded by one page of the stream: the walk holds one page, the newest change per resource on it, and your answer for those resources. Pages are fetched through [`@lde/public-fetch`](./public-fetch), which reads at most 20 MiB per page and refuses internal addresses. A page that takes longer than a minute to arrive fails the walk, so a publisher that stops answering cannot hold it forever. Pass your own `fetch` to set a `User-Agent` or rate-limit the requests; it is used underneath `@lde/public-fetch`.
+Memory is bounded by one page of the stream: the walk holds one page, the newest change per resource on it, and your answer for those resources. Pages are fetched through [`@lde/public-fetch`](./public-fetch), which reads at most 20 MiB per page and refuses internal addresses. An attempt at a page that takes longer than a minute is abandoned, so a publisher that stops answering cannot hold the walk forever: with the retries below, one page holds it for at most about seven minutes. Pass your own `fetch` to set a `User-Agent` or rate-limit the requests; it is used underneath `@lde/public-fetch`.
 
 ## Tolerance
 
@@ -81,11 +81,13 @@ For the same reason, the client does not check the order of activities across pa
 
 It does not check a stream’s `@context`: Getty’s stream declares only the Activity Streams context, not the IIIF one. A time without a zone, as Getty publishes them, is read as UTC.
 
+A full harvest reads thousands of pages, and a walk that fails half-way starts again at the newest page. So a page that fails in a way that may pass – it times out, the connection breaks, or the publisher answers 429 or 5xx – is tried again up to three times: after 1, 2 and 4 seconds, or after as long as its `Retry-After` asks, if that is longer. A publisher that asks to wait more than a minute fails the walk at once.
+
 ## Errors
 
 `discoverChanges` throws, from the iteration, when:
 
-- a page cannot be fetched, or is not a JSON object;
+- a page cannot be fetched, even after trying it again, or is not a JSON object;
 - the stream has no last page, or a page has no `orderedItems`;
 - an activity has no valid `endTime` (or `startTime`, for a `Refresh`): without times a stream cannot be read incrementally;
 - the stream’s `prev` links loop.

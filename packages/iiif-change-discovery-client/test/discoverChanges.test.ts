@@ -580,27 +580,113 @@ describe('discoverChanges', () => {
     );
   });
 
-  it('gives up on a page that does not answer in time', async () => {
+  it('gives up on a page that does not answer in time, after trying it again', async () => {
+    vi.useFakeTimers();
     const timeout = new AbortController();
     const timeoutFor = vi
       .spyOn(AbortSignal, 'timeout')
       .mockReturnValue(timeout.signal);
-    const fetch = ((_input: unknown, init?: RequestInit) =>
-      new Promise((_resolve, reject) =>
-        init?.signal?.addEventListener('abort', () =>
-          reject(init.signal?.reason),
-        ),
-      )) as typeof globalThis.fetch;
+    let attempts = 0;
+    const fetch = ((_input: unknown, init?: RequestInit) => {
+      attempts++;
+      return new Promise((_resolve, reject) => {
+        const signal = init?.signal;
+        if (signal?.aborted) {
+          reject(signal.reason);
+        }
+        signal?.addEventListener('abort', () => reject(signal.reason));
+      });
+    }) as typeof globalThis.fetch;
 
     try {
-      const walk = harvest(fetch);
+      const walk = expect(harvest(fetch)).rejects.toThrow('Timed out');
       timeout.abort(new DOMException('Timed out', 'TimeoutError'));
 
-      await expect(walk).rejects.toThrow('Timed out');
+      // Tried again after 1, 2 and 4 seconds: at 1, 3 and 7 s.
+      let elapsed = 0;
+      for (const [elapsedMs, expected] of [
+        [999, 1],
+        [1_000, 2],
+        [2_999, 2],
+        [3_000, 3],
+        [6_999, 3],
+        [7_000, 4],
+      ]) {
+        await vi.advanceTimersByTimeAsync(elapsedMs - elapsed);
+        elapsed = elapsedMs;
+        expect(attempts).toBe(expected);
+      }
+
+      await walk;
       expect(timeoutFor).toHaveBeenCalledWith(60_000);
     } finally {
       timeoutFor.mockRestore();
+      vi.useRealTimers();
     }
+  });
+
+  it('tries a page again after a broken connection or a busy publisher', async () => {
+    vi.useFakeTimers();
+    const stream = streamOf([
+      [activity('Create', 'https://example.org/a', '2026-01-01T00:00:00Z')],
+    ]);
+    const failures = [
+      () => Promise.reject(new TypeError('fetch failed')),
+      () =>
+        Promise.resolve(
+          new Response('Busy', {
+            status: 503,
+            headers: { 'Retry-After': '5' },
+          }),
+        ),
+      () => Promise.resolve(new Response('Bad gateway', { status: 502 })),
+    ];
+    const fetch = ((input: string, init?: RequestInit) =>
+      failures.shift()?.() ?? stream(input, init)) as typeof globalThis.fetch;
+
+    try {
+      const walk = harvest(fetch);
+      // The first retry waits a second, the second as long as Retry-After
+      // asks, and the third four seconds, doubling the first.
+      await vi.advanceTimersByTimeAsync(999);
+      expect(failures).toHaveLength(2);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(failures).toHaveLength(1);
+      await vi.advanceTimersByTimeAsync(4_999);
+      expect(failures).toHaveLength(1);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(failures).toHaveLength(0);
+      await vi.advanceTimersByTimeAsync(4_000);
+
+      expect(brief((await walk).batches)).toEqual([['update a']]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('does not try again after an error that will not pass', async () => {
+    let attempts = 0;
+    const fetch = (async () => {
+      attempts++;
+      throw new TypeError('Invalid URL');
+    }) as typeof globalThis.fetch;
+
+    await expect(harvest(fetch)).rejects.toThrow('Invalid URL');
+    expect(attempts).toBe(1);
+  });
+
+  it('gives up at once on a publisher that asks to wait more than a minute', async () => {
+    let attempts = 0;
+    const fetch = (async () => {
+      attempts++;
+      return new Response('Slow down', {
+        status: 429,
+        headers: { 'Retry-After': '3600' },
+      });
+    }) as typeof globalThis.fetch;
+
+    await expect(harvest(fetch)).rejects.toThrow('answered HTTP 429');
+    expect(attempts).toBe(1);
   });
 
   it('refuses a document that is not a JSON object', async () => {
