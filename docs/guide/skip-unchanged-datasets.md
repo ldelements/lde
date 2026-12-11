@@ -53,8 +53,9 @@ never received, and the next run would skip them.
 
 The stored version is not only your `pipelineVersion`. The pipeline adds what else decides its output, and a change to any of it reprocesses every dataset on the next run:
 
+- the stages in run order, sub-stages included;
 - the name of every stage, and its `fingerprint` when it has one – [`@lde/pipeline-shacl-sampler`](../reference/pipeline-shacl-sampler) sets one from the queries it generates and its options;
-- the `fingerprint()` of every validator – [`ShaclValidator`](../reference/pipeline-shacl-validator) hashes the shapes it loaded, so editing a shapes file you load at run time revalidates every dataset.
+- the `fingerprint()` of every stage’s validator – [`ShaclValidator`](../reference/pipeline-shacl-validator) hashes the shapes it loaded, so editing a shapes file you load at run time revalidates every dataset.
 
 So changing the shapes needs no release of your own. Package versions are not part of it: upgrading an `@lde/*` package reprocesses nothing by itself, so a routine dependency bump does not redo every dataset. Other packages that generate stages, such as `@lde/pipeline-void` and `@lde/search-pipeline`, set no fingerprint yet.
 

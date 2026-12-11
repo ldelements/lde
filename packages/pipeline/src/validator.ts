@@ -11,8 +11,7 @@ export interface Validator {
 
   /**
    * An opaque string that changes whenever this validator’s verdicts could
-   * change – its constraints, its own version, its configuration – and only
-   * then. Compared for equality only, never parsed.
+   * change – its constraints and its configuration – and only then. Compared for equality only, never parsed.
    *
    * A pipeline with a provenance store calls it once per run, before the
    * first dataset, and reprocesses every dataset when it differs from the

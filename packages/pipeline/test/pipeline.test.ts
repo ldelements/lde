@@ -3506,6 +3506,38 @@ describe('Pipeline', () => {
       ).toBe(false);
     });
 
+    it('reprocesses when stages are reordered', async () => {
+      const stored = await recordOfFirstRun([
+        makeStage('stage1'),
+        makeStage('stage2'),
+      ]);
+
+      expect(
+        await skips([makeStage('stage2'), makeStage('stage1')], stored),
+      ).toBe(false);
+    });
+
+    it('reprocesses when a validator moves to another stage', async () => {
+      const validator = makeValidator(async () => 'shapes-1');
+      const stage = (name: string, withValidator: boolean) => {
+        const built = new Stage({
+          name,
+          readers: [],
+          validation: withValidator ? { validator } : undefined,
+        });
+        vi.spyOn(built, 'run').mockResolvedValue(undefined);
+        return built;
+      };
+      const stored = await recordOfFirstRun([
+        stage('stage1', true),
+        stage('stage2', false),
+      ]);
+
+      expect(
+        await skips([stage('stage1', false), stage('stage2', true)], stored),
+      ).toBe(false);
+    });
+
     it('reprocesses when a validator’s fingerprint differs', async () => {
       const stored = await recordOfFirstRun([
         makeLogicStage(

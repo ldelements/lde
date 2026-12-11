@@ -94,8 +94,12 @@ the report via `sh:conformanceDisallows`.
 leaves the hash as it was; changing a shape does not. A pipeline with a
 [provenance store](../guide/skip-unchanged-datasets) reads it once per run and
 revalidates every dataset when it changed, so shapes you load from a URL at run
-time apply to unchanged datasets too. Shapes that cannot be loaded fail the run
-before any dataset is processed.
+time apply to unchanged datasets too. With a provenance store, shapes that
+cannot be loaded fail the run before any dataset is processed.
+
+A validator loads its shapes once and keeps them for its lifetime. A process
+that runs a pipeline more than once, such as a scheduler, should build a new
+`ShaclValidator` for each run to pick up changed shapes.
 
 ### Report writers
 

@@ -26,13 +26,13 @@ export interface ContentHash {
 export type ChangeStatus = 'created' | 'changed' | 'reconverted' | 'unchanged';
 
 /**
- * Thrown by {@link detectChange} for a document that RDFC-1.0 cannot
- * canonicalize within its work limit, such as one with many indistinguishable
- * blank nodes. Such a document can be written, but not hashed.
+ * Thrown by {@link detectChange} and {@link canonicalHash} for RDF that
+ * RDFC-1.0 cannot canonicalize within its work limit, such as a graph with
+ * many indistinguishable blank nodes. Such RDF can be written, but not hashed.
  */
 export class CanonicalizationLimitError extends Error {
   constructor(options?: ErrorOptions) {
-    super('The document is too costly to canonicalize', options);
+    super('The RDF is too costly to canonicalize', options);
     this.name = 'CanonicalizationLimitError';
   }
 }
@@ -60,8 +60,6 @@ export async function detectChange(
   return { status: 'unchanged', hash };
 }
 
-const method = 'rdfc10-sha256';
-
 /**
  * Hash RDF content regardless of how it is serialized: RDFC-1.0
  * canonicalization, so blank node labels and quad order do not matter, then
@@ -86,6 +84,8 @@ export async function canonicalHash(quads: Iterable<Quad>): Promise<string> {
   });
   return `${method}:${createHash('sha256').update(canonical).digest('hex')}`;
 }
+
+const method = 'rdfc10-sha256';
 
 async function contentHash(document: DatasetCore): Promise<string> {
   return canonicalHash(

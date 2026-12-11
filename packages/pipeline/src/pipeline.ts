@@ -176,8 +176,9 @@ export interface PipelineOptions<Out = Quad> {
    *
    * The pipeline stores it combined with what else decides the output, so
    * that a change to any of it reprocesses every dataset without a rotation:
-   * the name and {@link StageOptions.fingerprint} of every stage, and the
-   * {@link Validator.fingerprint} of every validator. Rotate it for changes
+   * the stages in run order, sub-stages included, with the name,
+   * {@link StageOptions.fingerprint} and validator’s
+   * {@link Validator.fingerprint} of each. Rotate it for changes
    * these don’t cover: your own code, and an upgrade of an LDE package whose
    * release changes the output.
    */
@@ -644,19 +645,26 @@ export class Pipeline<Out = Quad> {
    * that decides the output (see there).
    */
   private async logicVersion(): Promise<string> {
-    const stages = [...allStages(this.stages)]
-      .map((stage) => JSON.stringify([stage.name, stage.fingerprint ?? null]))
-      .sort();
-    const validators = await Promise.all(
-      [...this.validators()].map((validator) => validator.fingerprint()),
+    const validators = [...this.validators()];
+    const fingerprints = new Map(
+      await Promise.all(
+        validators.map(
+          async (validator) =>
+            [validator, await validator.fingerprint()] as const,
+        ),
+      ),
     );
+    // The stage tree in run order, each stage with its own validator, so that
+    // reordering, nesting or moving a validator also changes the hash.
+    const describe = (stages: readonly Stage<unknown>[]): unknown[] =>
+      stages.map((stage) => [
+        stage.name,
+        stage.fingerprint ?? null,
+        stage.validator ? fingerprints.get(stage.validator) : null,
+        describe(stage.stages),
+      ]);
     const logic = createHash('sha256')
-      .update(
-        JSON.stringify({
-          stages,
-          validators: validators.sort(),
-        }),
-      )
+      .update(JSON.stringify(describe(this.stages)))
       .digest('hex');
     return `${this.pipelineVersion!}+logic=${logic}`;
   }

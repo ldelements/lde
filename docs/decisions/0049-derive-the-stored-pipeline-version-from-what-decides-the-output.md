@@ -25,12 +25,15 @@ find.
 
 ## Decision
 
-The pipeline stores `pipelineVersion` followed by `+logic=` and a SHA-256 over:
+The pipeline stores `pipelineVersion` followed by `+logic=` and a SHA-256 over
+the stage tree in run order, sub-stages included. For each stage it covers:
 
-- every stage’s name and its optional `fingerprint`, a string the code that
-  builds the stage sets;
-- every validator’s `fingerprint()`, a method every `Validator` must
-  implement.
+- its name;
+- its optional `fingerprint`, a string the code that builds the stage sets;
+- its validator’s `fingerprint()`, a method every `Validator` must implement.
+
+Keeping the tree and its order means that reordering or nesting stages, or
+moving a validator to another stage, also reprocesses.
 
 `shouldReprocess`, `ProcessingRecord` and the stores stay as they were: the
 combined value goes into the existing `pipelineVersion` field, keeping the

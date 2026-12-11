@@ -140,7 +140,8 @@ export async function shaclSampleStages(
         namespaceAliases,
         onInvalid: validation?.onInvalid,
         targetClass: shape.targetClass.value,
-        excludeFilter,
+        // An empty filter and none send the same query.
+        excludeFilter: excludeFilter || undefined,
         query,
       }),
     });
