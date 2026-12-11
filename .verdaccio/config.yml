@@ -27,3 +27,11 @@ publish:
   allow_offline: true
 
 log: { type: stdout, format: pretty, level: warn }
+
+# jwt tokens make verdaccio 7+ treat the placeholder npm auth token set by nx
+# as anonymous instead of rejecting it
+security:
+  api:
+    jwt:
+      sign:
+        expiresIn: 7d
