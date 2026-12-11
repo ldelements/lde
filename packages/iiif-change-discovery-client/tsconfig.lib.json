@@ -12,6 +12,9 @@
   "references": [
     {
       "path": "../public-fetch/tsconfig.lib.json"
+    },
+    {
+      "path": "../host-limiter/tsconfig.lib.json"
     }
   ],
   "exclude": ["src/**/*.spec.ts", "src/**/*.test.ts"]

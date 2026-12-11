@@ -1,3 +1,4 @@
+import { parseRetryAfter } from '@lde/host-limiter';
 import { fetchPublic } from '@lde/public-fetch';
 
 /**
@@ -323,9 +324,83 @@ function idOf(reference: unknown): string | undefined {
 }
 
 /**
- * Fetch a JSON document of the stream and check that it is an object.
+ * How many times to try a document again after a failure that may pass.
+ */
+const RETRIES = 3;
+
+/**
+ * How long to wait before the first retry, when the publisher does not say;
+ * doubled before each next one.
+ */
+const RETRY_DELAY_MS = 1_000;
+
+/**
+ * The longest wait a publisher may ask for with `Retry-After`. One that asks
+ * for longer fails the walk, as the next harvest will come round anyway.
+ */
+const MAX_RETRY_AFTER_MS = 60_000;
+
+/**
+ * A failure that may pass: the publisher is busy or briefly unavailable.
+ */
+class TransientError extends Error {
+  constructor(
+    message: string,
+    readonly retryAfterMs: number | undefined,
+  ) {
+    super(message);
+  }
+}
+
+/**
+ * Fetch a JSON document of the stream and check that it is an object. A
+ * timeout, a broken connection, a 429 or a 5xx is tried again a few times: one
+ * hiccup half-way a long walk would otherwise end it, and the next walk starts
+ * again at the newest page.
  */
 async function fetchObject(
+  url: string,
+  fetch: typeof globalThis.fetch | undefined,
+): Promise<Record<string, unknown>> {
+  for (let retry = 0; ; retry++) {
+    try {
+      return await fetchObjectOnce(url, fetch);
+    } catch (error) {
+      const waitMs = retry < RETRIES ? retryDelayOf(error, retry) : undefined;
+      if (waitMs === undefined) {
+        throw error;
+      }
+      await new Promise((resolve) => setTimeout(resolve, waitMs));
+    }
+  }
+}
+
+/**
+ * How long to wait before trying again after `error`, or `undefined` if trying
+ * again would not help.
+ */
+function retryDelayOf(error: unknown, retry: number): number | undefined {
+  const backoffMs = RETRY_DELAY_MS * 2 ** retry;
+  if (error instanceof TransientError) {
+    // A Retry-After shorter than the backoff would hurry a busy publisher.
+    return error.retryAfterMs === undefined
+      ? backoffMs
+      : error.retryAfterMs <= MAX_RETRY_AFTER_MS
+        ? Math.max(error.retryAfterMs, backoffMs)
+        : undefined;
+  }
+  // fetch fails with ‘fetch failed’ when it cannot reach the publisher – a
+  // failed DNS lookup included, which is often brief – and with ‘terminated’
+  // when the connection breaks mid-response; the page timeout with a
+  // TimeoutError. Other TypeErrors, such as an invalid URL, will not pass.
+  const transient =
+    (error instanceof TypeError &&
+      (error.message === 'fetch failed' || error.message === 'terminated')) ||
+    (error instanceof DOMException && error.name === 'TimeoutError');
+  return transient ? backoffMs : undefined;
+}
+
+async function fetchObjectOnce(
   url: string,
   fetch: typeof globalThis.fetch | undefined,
 ): Promise<Record<string, unknown>> {
@@ -341,7 +416,14 @@ async function fetchObject(
   });
   if (!response.ok) {
     await response.body?.cancel();
-    throw new Error(`${url} answered HTTP ${response.status}`);
+    const message = `${url} answered HTTP ${response.status}`;
+    if (response.status === 429 || response.status >= 500) {
+      throw new TransientError(
+        message,
+        parseRetryAfter(response.headers.get('Retry-After')),
+      );
+    }
+    throw new Error(message);
   }
   const document: unknown = await response.json();
   if (

@@ -25,6 +25,7 @@
     "!**/*.tsbuildinfo"
   ],
   "dependencies": {
+    "@lde/host-limiter": "^0.5.0",
     "@lde/public-fetch": "^0.1.0",
     "tslib": "^2.9.1"
   },
