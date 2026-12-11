@@ -116,24 +116,36 @@ export async function shaclSampleStages(
     : undefined;
   const shapes = await extractTargetShapes(options.shapesFile);
 
-  return shapes.map(
-    (shape) =>
-      new Stage({
-        name: `shacl-sample-${localName(shape.targetClass.value)}`,
-        itemSelector: subjectSelector(
-          shape,
-          samplesPerClass,
-          namespaceAliases,
-          options.excludeResources?.(shape.targetClass),
-        ),
-        readers: new SparqlConstructReader({
-          query: buildSampleQuery(shape),
-        }),
-        batchSize,
-        maxConcurrency,
-        validation,
+  return shapes.map((shape) => {
+    const excludeFilter = options.excludeResources?.(shape.targetClass);
+    const query = buildSampleQuery(shape);
+    return new Stage({
+      name: `shacl-sample-${localName(shape.targetClass.value)}`,
+      itemSelector: subjectSelector(
+        shape,
+        samplesPerClass,
+        namespaceAliases,
+        excludeFilter,
+      ),
+      readers: new SparqlConstructReader({ query }),
+      batchSize,
+      maxConcurrency,
+      validation,
+      // What decides which resources are sampled and which of their triples
+      // are read, so a change to the shapes’ paths or to the options
+      // reprocesses the datasets. The distribution’s own filters vary per
+      // dataset and are left out.
+      fingerprint: JSON.stringify({
+        samplesPerClass,
+        namespaceAliases,
+        onInvalid: validation?.onInvalid,
+        targetClass: shape.targetClass.value,
+        // An empty filter and none send the same query.
+        excludeFilter: excludeFilter || undefined,
+        query,
       }),
-  );
+    });
+  });
 }
 
 /**
@@ -332,6 +344,12 @@ export function wrapValidatorWithAliasNormalization(
     },
     report(dataset: Dataset): Promise<ValidationReport> {
       return inner.report(dataset);
+    },
+    async fingerprint(): Promise<string> {
+      return JSON.stringify({
+        validator: await inner.fingerprint(),
+        namespaceAliases,
+      });
     },
   };
 }

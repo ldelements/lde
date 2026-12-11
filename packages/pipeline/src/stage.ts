@@ -242,6 +242,18 @@ export interface StageOptions<Out = Quad> {
    * selector and every reader.
    */
   bindingsProvider?: DatasetBindingsProvider;
+  /**
+   * An opaque string that changes whenever this stage’s output could change
+   * for the same source – its queries and the options that shape them – and
+   * only then. Compared for equality only, never parsed.
+   *
+   * A pipeline with a provenance store reprocesses every dataset when a stage’s
+   * fingerprint differs from the one stored with that dataset’s last run; see
+   * {@link PipelineOptions.pipelineVersion}. Set it from code that generates
+   * stages, such as one stage per shape of a shapes file. Omit it for a stage
+   * whose logic only changes with the consumer’s own `pipelineVersion`.
+   */
+  fingerprint?: string;
 }
 
 /**
@@ -313,6 +325,9 @@ export class Stage<Out = Quad> {
   readonly chainOutput: 'all' | 'last';
   /** Maximum concurrent in-flight SPARQL queries. @see {@link StageOptions.maxConcurrency} */
   readonly maxConcurrency: number;
+  /** What decides this stage’s output besides the source.
+   *  @see {@link StageOptions.fingerprint} */
+  readonly fingerprint?: string;
   private readonly readers: NormalizedReader[];
   private readonly itemSelector?: ItemSelector;
   private readonly batchSize: number | Readonly<Record<SourceKind, number>>;
@@ -390,6 +405,7 @@ export class Stage<Out = Quad> {
     this.sourcesOwnData = options.sourceFor !== undefined;
     this.chainOutput = options.chainOutput ?? 'all';
     this.bindingsProvider = options.bindingsProvider;
+    this.fingerprint = options.fingerprint;
   }
 
   /** The validator for this stage, if configured. */

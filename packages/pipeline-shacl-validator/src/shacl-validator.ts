@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { Quad } from '@rdfjs/types';
 import type { Dataset } from '@lde/dataset';
+import { canonicalHash } from '@lde/change-detection';
 
 import type {
   Validator,
@@ -90,7 +91,7 @@ export class ShaclValidator implements Validator {
   private readonly conformanceDisallows: readonly string[] | undefined;
   private readonly disallowedSeverities: Set<string>;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  private shapesDataset: any | undefined;
+  private shapesLoad: Promise<any> | undefined;
   private readonly accumulators = new Map<string, DatasetAccumulator>();
 
   constructor(options: ShaclValidatorOptions) {
@@ -219,6 +220,20 @@ export class ShaclValidator implements Validator {
   }
 
   /**
+   * Changes with the loaded shapes – hashed as RDF, so reformatting the file
+   * changes nothing – and with
+   * {@link ShaclValidatorOptions.conformanceDisallows}. Loads the shapes the validation will use,
+   * so a shapes file that changes during the run cannot be hashed in one
+   * version and applied in another.
+   */
+  async fingerprint(): Promise<string> {
+    return JSON.stringify({
+      shapes: await canonicalHash(await this.getShapes()),
+      conformanceDisallows: [...this.disallowedSeverities].sort(),
+    });
+  }
+
+  /**
    * The report writers' runs, opened lazily on first use. The report stream is
    * the validator's own long-lived run: each dataset's report is finalized by
    * the per-dataset flush in {@link report}, so the run needs no commit, and
@@ -310,15 +325,15 @@ export class ShaclValidator implements Validator {
     return this.amendReport(skolemizeReport(quads, datasetIri), true);
   }
 
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  private async getShapes(): Promise<any> {
-    if (!this.shapesDataset) {
-      const { data } = await rdfDereferencer.dereference(this.shapesFile, {
-        localFiles: true,
-      });
-      this.shapesDataset = await rdf.dataset().import(data);
-    }
-    return this.shapesDataset;
+   
+  // Caches the load itself, not its result, so concurrent callers – the
+  // validator and an alias-normalizing wrapper fingerprinted in parallel –
+  // share one load and hash the shapes they validate with.
+  private getShapes(): Promise<any> {
+    this.shapesLoad ??= rdfDereferencer
+      .dereference(this.shapesFile, { localFiles: true })
+      .then(({ data }) => rdf.dataset().import(data));
+    return this.shapesLoad;
   }
 }
 

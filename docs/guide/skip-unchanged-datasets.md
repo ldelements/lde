@@ -49,9 +49,19 @@ Blue/green search rebuild: its records are written once the run has committed.
 Otherwise an aborted run would leave records for datasets the destination
 never received, and the next run would skip them.
 
-## Rotate the pipeline version when output changes
+## What counts as a pipeline change
 
-`pipelineVersion` is yours and opaque to LDE: rotate it only on releases that change the pipeline’s output. After a rotation, every dataset reprocesses on the next run. The option is required when a `provenanceStore` is configured – a skip-enabled pipeline without a version would silently freeze its output.
+The stored version is not only your `pipelineVersion`. The pipeline adds what else decides its output, and a change to any of it reprocesses every dataset on the next run:
+
+- the stages in run order, sub-stages included;
+- the name of every stage, and its `fingerprint` when it has one – [`@lde/pipeline-shacl-sampler`](../reference/pipeline-shacl-sampler) sets one from the queries it generates and its options;
+- the `fingerprint()` of every stage’s validator – [`ShaclValidator`](../reference/pipeline-shacl-validator) hashes the shapes it loaded, so editing a shapes file you load at run time revalidates every dataset.
+
+So changing the shapes needs no release of your own. Package versions are not part of it: upgrading an `@lde/*` package reprocesses nothing by itself, so a routine dependency bump does not redo every dataset. Other packages that generate stages, such as `@lde/pipeline-void` and `@lde/search-pipeline`, set no fingerprint yet.
+
+## Rotate the pipeline version when your own logic changes
+
+`pipelineVersion` is yours and opaque to LDE: rotate it on releases that change output in ways the list above does not cover: your own readers, queries or transforms, and an upgrade of an `@lde/*` package whose release notes say its output changed. After a rotation, every dataset reprocesses on the next run. The option is required when a `provenanceStore` is configured – a skip-enabled pipeline without a version would silently freeze its output.
 
 ## Skip with a Blue/green search rebuild
 

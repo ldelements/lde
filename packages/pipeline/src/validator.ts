@@ -8,6 +8,17 @@ export interface Validator {
 
   /** Return accumulated validation results for a dataset. */
   report(dataset: Dataset): Promise<ValidationReport>;
+
+  /**
+   * An opaque string that changes whenever this validator’s verdicts could
+   * change – its constraints and its configuration – and only then. Compared for equality only, never parsed.
+   *
+   * A pipeline with a provenance store calls it once per run, before the
+   * first dataset, and reprocesses every dataset when it differs from the
+   * value stored with that dataset’s last run; see
+   * {@link PipelineOptions.pipelineVersion}. A rejection fails the run.
+   */
+  fingerprint(): Promise<string>;
 }
 
 /** Result of validating a single batch. */

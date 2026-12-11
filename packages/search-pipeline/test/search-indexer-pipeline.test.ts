@@ -55,6 +55,12 @@ const engineWriter: Writer<SearchDocument> = {
   }),
 };
 
+/** A stored version without the hash `Pipeline` appends, leaving what this
+ *  package contributes. */
+function withoutLogicHash(version: string): string {
+  return version.replace(/\+logic=[0-9a-f]{64}$/, '');
+}
+
 describe('searchIndexerPipeline', () => {
   it('wires a Pipeline from a dataset list, one engine writer per root type', () => {
     const writerFor = vi.fn((_searchType: RootType) => engineWriter);
@@ -481,7 +487,7 @@ describe('searchIndexerPipeline', () => {
       const provenanceStore: ProvenanceStore = {
         get: async () => null,
         set: async (_dataset, record) => {
-          versions.push(record.pipelineVersion);
+          versions.push(withoutLogicHash(record.pipelineVersion));
         },
       };
       nock('http://versioned.example.org')
@@ -587,7 +593,7 @@ describe('searchIndexerPipeline', () => {
       const provenanceStore: ProvenanceStore = {
         get: async () => null,
         set: async (_dataset, record) => {
-          versions.push(record.pipelineVersion);
+          versions.push(withoutLogicHash(record.pipelineVersion));
         },
       };
       nock('http://refiltered.example.org')
@@ -647,7 +653,7 @@ describe('searchIndexerPipeline', () => {
       const provenanceStore: ProvenanceStore = {
         get: async () => null,
         set: async (_dataset, record) => {
-          versions.push(record.pipelineVersion);
+          versions.push(withoutLogicHash(record.pipelineVersion));
         },
       };
       nock('http://unfiltered.example.org')

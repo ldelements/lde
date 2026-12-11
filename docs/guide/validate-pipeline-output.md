@@ -51,4 +51,4 @@ After all stages for a dataset have run, the pipeline calls the validator’s `r
 
 ## Implement your own validator
 
-`Validator` is an interface, so you can plug in any validation strategy; `ShaclValidator` is the SHACL implementation. See the [@lde/pipeline README](../reference/pipeline#validation) for the full details.
+`Validator` is an interface, so you can plug in any validation strategy; `ShaclValidator` is the SHACL implementation. A validator of your own also implements `fingerprint()`, which returns a string that changes when its verdicts could, so a pipeline that [skips unchanged datasets](./skip-unchanged-datasets) revalidates them when its rules change. See the [@lde/pipeline README](../reference/pipeline#validation) for the full details.

@@ -695,6 +695,7 @@ describe('Stage', () => {
           violations,
           quadsValidated: 0,
         })),
+        fingerprint: async () => 'fake',
       };
     }
 
@@ -831,6 +832,7 @@ describe('Stage', () => {
           violations: 0,
           quadsValidated: 2,
         })),
+        fingerprint: async () => 'fake',
       };
 
       const writer: DatasetWriter = {
@@ -869,6 +871,7 @@ describe('Stage', () => {
           violations: 1,
           quadsValidated: 1,
         })),
+        fingerprint: async () => 'fake',
       };
 
       const writer: DatasetWriter = {
@@ -1265,6 +1268,7 @@ describe('Stage', () => {
           validator: {
             validate: async (): Promise<ValidationResult> => nonConforming,
             report: async (): Promise<ValidationReport> => ({}) as never,
+            fingerprint: async () => 'fake',
           },
           onInvalid: 'skip',
         },
@@ -1784,6 +1788,7 @@ describe('Stage', () => {
         async report(): Promise<ValidationReport> {
           return { conforms: true, violations: 0, quadsValidated: 1 };
         },
+        fingerprint: async () => 'fake',
       };
       const stage = new Stage({
         name: 'test',
