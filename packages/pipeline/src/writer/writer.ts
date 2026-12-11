@@ -74,6 +74,19 @@ export type DatasetOutcome = 'success' | 'failed';
  */
 export interface RunWriter<Item = Quad> extends DatasetWriter<Item> {
   /**
+   * Whether {@link abort} discards everything the run wrote – a Blue/green
+   * writer dropping the collection it built – instead of leaving it for a
+   * later run to reconcile. The pipeline then persists the datasets’
+   * processing records only once {@link commit} has succeeded: a record
+   * persisted earlier would outlive an aborted run, and a later run would skip
+   * the dataset as unchanged though the destination never received its output.
+   * For the same reason a failed dataset is recorded under no source
+   * fingerprint, so it is retried on every run: such a writer may have left it
+   * out of the destination altogether.
+   */
+  readonly discardsOnAbort?: boolean;
+
+  /**
    * Finalize writing for a dataset. Called after all stages complete for that
    * dataset – successful or not; `outcome` says which, so a writer can gate
    * destructive finalization (an In-place writer’s stale-document sweep) on

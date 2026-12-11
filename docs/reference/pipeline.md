@@ -626,7 +626,7 @@ interface ProvenanceStore {
 }
 ```
 
-The optional `check` verifies the store can persist records; the pipeline calls it once at the start of a run, so a store that would fail every write fails the run immediately instead of silently disabling skip-unchanged. A record write that fails mid-run is reported through the reporter (`stageFailed` with stage `'provenance'`) and does not abort the run.
+The optional `check` verifies the store can persist records; the pipeline calls it once at the start of a run, so a store that would fail every write fails the run immediately instead of silently disabling skip-unchanged. A record write that fails mid-run is reported through the reporter (`stageFailed` with stage `'provenance'`) and does not abort the run. A record is written when its dataset is done – unless the run’s writer sets `discardsOnAbort`, saying its `abort` discards everything the run wrote: those records are written once the run has committed, so an aborted run leaves none for datasets the destination never received. Such a run records a failed dataset under a `null` fingerprint, so it is retried on every run: a writer that builds from zero rolls it back, and the destination lacks it.
 
 A `ProcessingRecord` holds the two opaque change fields – `sourceFingerprint` (derived automatically from source metadata) and `pipelineVersion` (consumer-declared) – plus `generatedAt` and a `status` of `'success'` or `'failed'`. The two change fields are compared only for equality, never parsed or ordered.
 

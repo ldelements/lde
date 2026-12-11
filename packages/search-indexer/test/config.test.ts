@@ -375,15 +375,18 @@ describe('configFromEnvironment', () => {
       });
     });
 
-    it('rejects provenance with blue-green rebuilds', () => {
-      expect(() =>
-        configFromEnvironment({
-          ...minimal,
-          REBUILD_MODE: 'blue-green',
-          PROVENANCE_FILE: '/state/provenance.json',
-          PIPELINE_VERSION: '1',
-        }),
-      ).toThrowError(/cannot be combined with REBUILD_MODE=blue-green/);
+    it('accepts provenance with blue-green rebuilds', () => {
+      const config = configFromEnvironment({
+        ...minimal,
+        REBUILD_MODE: 'blue-green',
+        PROVENANCE_FILE: '/state/provenance.json',
+        PIPELINE_VERSION: '1',
+      });
+      expect(config.rebuildMode).toBe('blue-green');
+      expect(config.provenance).toEqual({
+        path: '/state/provenance.json',
+        pipelineVersion: '1',
+      });
     });
   });
 

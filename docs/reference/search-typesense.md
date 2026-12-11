@@ -418,8 +418,8 @@ derive the collection definition from your `SearchType` (via
 `buildCollectionDefinition` does (`defaultLocale` – the stemming locale for
 untagged `und` text, see [Locales](./search#locales) – plus
 `defaultSortingField` and `synonymSets`) and the tuning knobs: `batchSize`
-(documents imported per Typesense request, default 1000), `lockTtlMs` and
-`maxRejectedShare`.
+(documents imported per Typesense request, default 1000), `lockTtlMs`,
+`maxRejectedShare` and `maxSweepableSources`.
 
 ### Rejected documents
 
@@ -477,6 +477,63 @@ const run = await writer.openRun(context);
 await run.write(dataset, documents);
 await run.commit();
 ```
+
+#### Skipping unchanged datasets
+
+A pipeline that [skips unchanged datasets](../guide/skip-unchanged-datasets)
+writes nothing for a skipped dataset, so a build from zero would swap that
+dataset out of the index. When the run’s `RunContext` carries a provenance
+store, `openRun` therefore fills the fresh collection with a copy of the live
+one, and the run treats the copy as [In-place](#in-place-rebuild) treats its
+collection:
+
+- a skipped dataset keeps its documents;
+- a successful dataset is swept of what it had and the run did not rewrite –
+  at `commit`, not at its flush as In-place does. A dataset can still fail in
+  a collection this one goes live with, and then keeps its documents here too;
+- a failed dataset is not swept, so its previous documents stay (a build from
+  zero rolls it back instead, leaving the dataset out). Either way the
+  next run retries it, changed source or not;
+- `commit` drops the datasets that left the selection, then swaps the alias;
+- `abort` drops the copy. The live collection is never written to.
+
+The copy is taken only when the live collection has the definition this run
+creates. Every collection a `BlueGreenRebuild` creates records a hash of its
+definition (`collectionDefinitionHash`) in its Typesense `metadata`; when the
+live collection’s hash differs, is missing, or there is no live collection,
+the run builds from zero. Then every dataset has to be reprocessed, and the
+writer cannot make the pipeline do that. Make the hash part of the pipeline
+version:
+
+```ts
+import { collectionDefinitionHash } from '@lde/search-typesense';
+
+const pipelineVersion = `${version}+${collectionDefinitionHash(searchType, writerOptions)}`;
+```
+
+[`@lde/search-indexer`](./search-indexer) does this for every root type. With
+it, a schema change needs no version rotation and no collection dropped by
+hand.
+
+- The copy is an export of the live collection imported into a fresh one, in
+  batches of `batchSize`, its documents as they were stored – the membership
+  a [shared document](#documents-several-datasets-share) records included.
+  Typesense can clone a collection with its documents
+  (`POST /collections?src_name=…&copy_documents=true`), but on 30.2 the clone
+  keeps the source’s reference fields, which name the live peer collections,
+  and drops its `metadata`.
+- Until the swap Typesense holds both collections in memory, as any blue/green
+  build does. For a large corpus that changes little per run the copy costs
+  more than it saves; that is what In-place is for.
+- A declared [dataset field](#provenance) must be `facetable`, as for In-place:
+  the membership sweep enumerates the indexed datasets by faceting it. `openRun`
+  throws otherwise.
+- The provenance records must describe the live collection. The pipeline only
+  persists them once the run has committed, so an aborted run leaves none
+  behind. A live collection that is dropped or lost while the records remain
+  is the one case left: rotate the pipeline version, as for In-place.
+
+See [ADR 48](../decisions/0048-start-a-skipping-blue-green-rebuild-from-a-copy-of-the-live-collection.md).
 
 ### In-place Rebuild
 
@@ -571,7 +628,8 @@ unindexed value happily, so the run imports; `commit` then fails when the
 membership sweep tries to facet a field the collection does not declare, and
 the documents already stamped with `source` are no longer reachable by any
 sweep. Drop and rebuild the collection when a type adopts the field.
-(Blue/green builds a fresh collection every run, so it needs nothing.)
+(Blue/green builds a fresh collection every run – from zero when the
+definition changed – so it needs nothing.)
 
 ### Documents several datasets share
 
@@ -653,7 +711,8 @@ Limitations to design around:
   neither refreshes its lock nor checks who holds it, so until every pod runs
   a version with it, an older pod’s long run can still overlap a newer one,
   and its release can delete the newer run’s lock.
-- **Membership-sweep cap.** The in-place membership sweep enumerates distinct
+- **Membership-sweep cap.** The membership sweep – of an in-place rebuild, and
+  of a blue/green one that started from a copy – enumerates distinct
   sources via a single facet, capped at `maxSweepableSources` (default
   10 000); beyond that the commit throws rather than sweeping blind. Raise the
   option (up to the engine’s `max_facet_values` limit) before an index nears

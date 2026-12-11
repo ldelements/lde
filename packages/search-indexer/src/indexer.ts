@@ -17,6 +17,7 @@ import { Client } from 'typesense';
 import {
   datasetSelectorFrom,
   distributionResolverFrom,
+  pipelineVersionFrom,
   writerFactoryFrom,
 } from './composition.js';
 import type { IndexerConfig } from './config.js';
@@ -103,7 +104,7 @@ export async function createSearchIndexer(
     provenanceStore: config.provenance
       ? new FileProvenanceStore({ path: config.provenance.path })
       : undefined,
-    pipelineVersion: config.provenance?.pipelineVersion,
+    pipelineVersion: pipelineVersionFrom(config, schema),
     reporter: new ConsoleReporter(),
     transforms: extensions.transforms,
     restrictRoots: config.restrictRoots,

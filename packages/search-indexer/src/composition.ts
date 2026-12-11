@@ -1,6 +1,7 @@
 // The composition pieces of createSearchIndexer, each usable on its own so a
 // deployment that needs one bespoke stage keeps the rest of the wiring
 // (Pipeline keeps its own wiring private).
+import { createHash } from 'node:crypto';
 import { Dataset } from '@lde/dataset';
 import { Client as RegistryClient } from '@lde/dataset-registry-client';
 import {
@@ -22,6 +23,7 @@ import type {
 } from '@lde/search';
 import {
   BlueGreenRebuild,
+  collectionDefinitionHash,
   deriveCollectionName,
   InPlaceRebuild,
 } from '@lde/search-typesense';
@@ -69,23 +71,37 @@ export function writerFactoryFrom(
   config: IndexerConfig,
 ): (searchType: RootType, schema: SearchSchema) => Writer<SearchDocument> {
   return (searchType, schema) => {
-    const writerOptions = {
-      defaultLocale: config.defaultLocale,
-      schema,
-      ...(config.collectionPrefix
-        ? {
-            // The prefix applies to EVERY type the writer names – its own and
-            // the peers its joins reference – so a prefixed deployment’s
-            // reference fields point at prefixed collections.
-            collectionNameFor: (type: SearchType) =>
-              `${config.collectionPrefix}${deriveCollectionName(type)}`,
-          }
-        : {}),
-    };
+    const writerOptions = writerOptionsFrom(config, schema);
     return config.rebuildMode === 'blue-green'
       ? new BlueGreenRebuild(client, searchType, writerOptions)
       : new InPlaceRebuild(client, searchType, writerOptions);
   };
+}
+
+/**
+ * The pipeline version the configuration’s skips are keyed by
+ * ({@link ProvenanceConfig.pipelineVersion}); `undefined` without provenance.
+ *
+ * A Blue/green rebuild extends it with a hash of every collection’s definition
+ * ({@link collectionDefinitionHash}). A run whose collection definition
+ * changed starts from an empty collection instead of a copy of the live one,
+ * so it has to reprocess every dataset – which the changed version makes it
+ * do, with no rotation of `PIPELINE_VERSION`.
+ */
+export function pipelineVersionFrom(
+  config: IndexerConfig,
+  schema: SearchSchema,
+): string | undefined {
+  const pipelineVersion = config.provenance?.pipelineVersion;
+  if (pipelineVersion === undefined || config.rebuildMode !== 'blue-green') {
+    return pipelineVersion;
+  }
+  const writerOptions = writerOptionsFrom(config, schema);
+  const definitions = createHash('sha256');
+  for (const searchType of schema.values()) {
+    definitions.update(collectionDefinitionHash(searchType, writerOptions));
+  }
+  return `${pipelineVersion}+collections=${definitions.digest('hex')}`;
 }
 
 /**
@@ -145,6 +161,23 @@ export function distributionResolverFrom(
     server,
     sources: config.qlever.sources,
   });
+}
+
+/** The options every root type’s rebuild writer is built with. */
+function writerOptionsFrom(config: IndexerConfig, schema: SearchSchema) {
+  return {
+    defaultLocale: config.defaultLocale,
+    schema,
+    ...(config.collectionPrefix
+      ? {
+          // The prefix applies to EVERY type the writer names – its own and
+          // the peers its joins reference – so a prefixed deployment’s
+          // reference fields point at prefixed collections.
+          collectionNameFor: (type: SearchType) =>
+            `${config.collectionPrefix}${deriveCollectionName(type)}`,
+        }
+      : {}),
+  };
 }
 
 /**

@@ -2,13 +2,7 @@ import type { Client } from 'typesense';
 import type { CollectionFieldSchema } from 'typesense/lib/Typesense/Collection.js';
 import type { SearchSchema, SearchType } from '@lde/search';
 import { facetMatchField, facetsOf } from '@lde/search/adapter';
-import type { Dataset } from '@lde/dataset';
-import type {
-  DatasetOutcome,
-  RunContext,
-  RunWriter,
-  Writer,
-} from '@lde/pipeline';
+import type { RunContext, RunWriter, Writer } from '@lde/pipeline';
 import { buildCollectionDefinition } from './collection-definition.js';
 import { ensureCollectionExists, openLockedRun } from './lock.js';
 import {
@@ -19,24 +13,14 @@ import {
 } from './documents.js';
 import {
   resolveRebuildOptions,
-  settleDataset,
+  sweepingDatasetWriter,
   type RebuildOptions,
   type ResolvedRebuildOptions,
 } from './rebuild-support.js';
 
-/** {@link InPlaceRebuild} options: the shared rebuild options plus the
- *  membership-sweep ceiling. */
-export interface InPlaceRebuildOptions extends RebuildOptions {
-  /**
-   * Most distinct datasets the membership sweep may enumerate before it throws
-   * rather than risk missing departed ones (default 10 000). The sweep needs
-   * the complete set to spot which datasets left, so a truncated facet would
-   * silently miss deletions. Raise it (up to the engine’s `max_facet_values`
-   * limit) before an index approaches it, so the ceiling is a tunable guard
-   * rather than a hard wall.
-   */
-  readonly maxSweepableSources?: number;
-}
+/** {@link InPlaceRebuild} options: the collection-definition options plus the
+ *  rebuild tuning knobs. */
+export type InPlaceRebuildOptions = RebuildOptions;
 
 /**
  * In-place Rebuild (update the live index directly – upsert changed sources,
@@ -91,7 +75,6 @@ export class InPlaceRebuild<
    * same name {@link createTypesenseSearchEngine} reads the type from.
    */
   public readonly collectionName: string;
-  private readonly maxSweepableSources: number | undefined;
   private readonly resolved: ResolvedRebuildOptions;
 
   constructor(
@@ -105,16 +88,19 @@ export class InPlaceRebuild<
       requireFacetable: true,
       schema: options.schema,
     });
-    const { maxSweepableSources, ...rebuildOptions } = options;
-    this.maxSweepableSources = maxSweepableSources;
-    this.resolved = resolveRebuildOptions(searchType, rebuildOptions);
+    this.resolved = resolveRebuildOptions(searchType, options);
     this.collectionName =
       this.resolved.definitionOptions.collectionNameFor(searchType);
   }
 
   async openRun(context: RunContext): Promise<RunWriter<TDocument>> {
-    const { batchSize, lockTtlMs, maxRejectedShare, definitionOptions } =
-      this.resolved;
+    const {
+      batchSize,
+      lockTtlMs,
+      maxRejectedShare,
+      maxSweepableSources,
+      definitionOptions,
+    } = this.resolved;
     const name = this.collectionName;
 
     return openLockedRun(this.client, name, lockTtlMs, async (lock) => {
@@ -149,41 +135,16 @@ export class InPlaceRebuild<
         startedAt: context.startedAt,
         batchSize,
         schema: definitionOptions.schema,
-        maxSweepableSources: this.maxSweepableSources,
+        maxSweepableSources,
       });
 
       return {
-        write: async (dataset: Dataset, items: AsyncIterable<TDocument>) =>
-          documents.add(dataset, items),
-
-        flush: async (dataset: Dataset, outcome: DatasetOutcome) => {
-          // A dataset that left too much out fails here, unswept like any
-          // other failed dataset.
-          await settleDataset(
-            documents,
-            dataset,
-            outcome,
-            context,
-            this.searchType,
-            maxRejectedShare,
-          );
-          if (outcome !== 'success') {
-            // A failed dataset’s output is incomplete: sweeping against it
-            // would delete documents the run never got to rewrite. Leave the
-            // stale ones for the next successful run to reconcile.
-            return;
-          }
-          await documents.dropUnwritten(dataset);
-        },
-
-        // Discard only this run’s partial writes for the dataset (the failed
-        // endpoint attempt) so the dump re-run rebuilds it cleanly; the
-        // dataset’s prior-run documents stay for the success sweep. What the
-        // attempt left out is no longer the dataset’s to answer for.
-        reset: async (dataset: Dataset) => {
-          await documents.settle(dataset);
-          await documents.dropWrittenThisRun(dataset);
-        },
+        ...sweepingDatasetWriter(
+          documents,
+          context,
+          this.searchType,
+          maxRejectedShare,
+        ),
 
         commit: async () => {
           await documents.flush();

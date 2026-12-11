@@ -3891,6 +3891,214 @@ describe('Pipeline', () => {
       expect(store.check).toHaveBeenCalledTimes(1);
     });
 
+    describe('with a writer whose abort discards the run', () => {
+      /** A writer like a Blue/green rebuild: nothing it wrote survives an
+       *  abort. Records when it committed against the store’s writes. */
+      function makeDiscardingWriter(
+        store: { set: ReturnType<typeof vi.fn> },
+        commit: () => Promise<void> = async () => undefined,
+      ) {
+        const recordsAtCommit: number[] = [];
+        const discardingWriter: Writer = {
+          openRun: async () => ({
+            discardsOnAbort: true,
+            write: () => Promise.resolve(),
+            commit: async () => {
+              recordsAtCommit.push(store.set.mock.calls.length);
+              await commit();
+            },
+            abort: () => Promise.resolve(),
+          }),
+        };
+        return { discardingWriter, recordsAtCommit };
+      }
+
+      it('persists the records only once the run has committed', async () => {
+        const dataset1 = makeDataset('http://example.org/dataset/1');
+        const dataset2 = makeDataset('http://example.org/dataset/2');
+        const store = makeStore(null);
+        const { discardingWriter, recordsAtCommit } =
+          makeDiscardingWriter(store);
+
+        await new Pipeline({
+          datasetSelector: makeDatasetSelector(dataset1, dataset2),
+          stages: [makeStage('stage1')],
+          writers: discardingWriter,
+          distributionResolver: makeDumpResolver(),
+          provenanceStore: store,
+          pipelineVersion: 'v1',
+        }).run();
+
+        expect(recordsAtCommit).toEqual([0]);
+        expect(store.set.mock.calls.map(([iri]) => String(iri))).toEqual([
+          dataset1.iri.toString(),
+          dataset2.iri.toString(),
+        ]);
+        expect(store.set).toHaveBeenCalledWith(
+          dataset1.iri,
+          expect.objectContaining({
+            sourceFingerprint: currentFingerprint,
+            pipelineVersion: 'v1',
+            status: 'success',
+          }),
+        );
+      });
+
+      it('persists no record when the commit fails', async () => {
+        // The run processed the dataset, but nothing went live: a record
+        // would have the next run skip a dataset the destination never got.
+        const store = makeStore(null);
+        const { discardingWriter } = makeDiscardingWriter(store, () =>
+          Promise.reject(new Error('swap failed')),
+        );
+
+        await expect(
+          new Pipeline({
+            datasetSelector: makeDatasetSelector(dataset),
+            stages: [makeStage('stage1')],
+            writers: discardingWriter,
+            distributionResolver: makeDumpResolver(),
+            provenanceStore: store,
+            pipelineVersion: 'v1',
+          }).run(),
+        ).rejects.toThrow('swap failed');
+
+        expect(store.set).not.toHaveBeenCalled();
+      });
+
+      it('persists no record when the run aborts midway', async () => {
+        const dataset1 = makeDataset('http://example.org/dataset/1');
+        const dataset2 = makeDataset('http://example.org/dataset/2');
+        const store = makeStore(null);
+        const { discardingWriter } = makeDiscardingWriter(store);
+        const resolver = makeDumpResolver();
+        resolver.cleanup = vi
+          .fn()
+          .mockResolvedValueOnce(undefined)
+          .mockRejectedValueOnce(new Error('cleanup failed'));
+
+        await expect(
+          new Pipeline({
+            datasetSelector: makeDatasetSelector(dataset1, dataset2),
+            stages: [makeStage('stage1')],
+            writers: discardingWriter,
+            distributionResolver: resolver,
+            provenanceStore: store,
+            pipelineVersion: 'v1',
+          }).run(),
+        ).rejects.toThrow('cleanup failed');
+
+        expect(store.set).not.toHaveBeenCalled();
+      });
+
+      it('holds the records back behind a whole-dataset transform', async () => {
+        const store = makeStore(null);
+        const { discardingWriter, recordsAtCommit } =
+          makeDiscardingWriter(store);
+
+        await new Pipeline({
+          datasetSelector: makeDatasetSelector(dataset),
+          stages: [makeStage('stage1')],
+          writers: discardingWriter,
+          distributionResolver: makeDumpResolver(),
+          provenanceStore: store,
+          pipelineVersion: 'v1',
+          plugins: [
+            {
+              name: 'pass-through',
+              async *beforeDatasetWrite(quads) {
+                yield* quads;
+              },
+            },
+          ],
+        }).run();
+
+        expect(recordsAtCommit).toEqual([0]);
+        expect(store.set).toHaveBeenCalledTimes(1);
+      });
+
+      it('holds the records back when one of several writers discards', async () => {
+        const store = makeStore(null);
+        const { discardingWriter, recordsAtCommit } =
+          makeDiscardingWriter(store);
+
+        await new Pipeline({
+          datasetSelector: makeDatasetSelector(dataset),
+          stages: [makeStage('stage1')],
+          writers: [writer, discardingWriter],
+          distributionResolver: makeDumpResolver(),
+          provenanceStore: store,
+          pipelineVersion: 'v1',
+        }).run();
+
+        expect(recordsAtCommit).toEqual([0]);
+        expect(store.set).toHaveBeenCalledTimes(1);
+      });
+
+      it('retries a dataset whose stage failed on the next run, its source unchanged', async () => {
+        // Such a writer may have left the failed dataset out of what it
+        // built, so an unchanged source must not have the next run skip it.
+        const records = new Map<string, ProcessingRecord>();
+        const store = {
+          get: vi.fn(async (iri: URL) => records.get(iri.toString()) ?? null),
+          set: vi.fn(async (iri: URL, record: ProcessingRecord) => {
+            records.set(iri.toString(), record);
+          }),
+        };
+        const { discardingWriter } = makeDiscardingWriter(store);
+        const failingStage = makeStage('failing');
+        vi.spyOn(failingStage, 'run').mockRejectedValue(
+          new Error('stage boom'),
+        );
+        const run = () =>
+          new Pipeline({
+            datasetSelector: makeDatasetSelector(dataset),
+            stages: [failingStage],
+            writers: discardingWriter,
+            distributionResolver: makeDumpResolver(),
+            provenanceStore: store,
+            pipelineVersion: 'v1',
+          }).run();
+
+        await run();
+        expect(store.set).toHaveBeenCalledWith(
+          dataset.iri,
+          expect.objectContaining({
+            sourceFingerprint: null,
+            status: 'failed',
+          }),
+        );
+
+        await run();
+        expect(failingStage.run).toHaveBeenCalledTimes(2);
+      });
+
+      it('retries a dataset no distribution resolved for on the next run', async () => {
+        const store = makeStore(null);
+        const { discardingWriter } = makeDiscardingWriter(store);
+
+        await new Pipeline({
+          datasetSelector: makeDatasetSelector(dataset),
+          stages: [makeStage('stage1')],
+          writers: discardingWriter,
+          distributionResolver: makeDumpResolver(
+            new NoDistributionAvailable(dataset, 'Import failed', [dumpProbe]),
+          ),
+          provenanceStore: store,
+          pipelineVersion: 'v1',
+        }).run();
+
+        // Under the dump’s fingerprint the unchanged dump would be skipped.
+        expect(store.set).toHaveBeenCalledExactlyOnceWith(
+          dataset.iri,
+          expect.objectContaining({
+            sourceFingerprint: null,
+            status: 'failed',
+          }),
+        );
+      });
+    });
+
     it('does not gate or record when no store is configured', async () => {
       const resolver = makeDumpResolver();
       const stage = makeStage('stage1');

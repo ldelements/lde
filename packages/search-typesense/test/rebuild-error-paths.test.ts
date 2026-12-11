@@ -1,7 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { Client } from 'typesense';
 import type { SearchType } from '@lde/search';
+import { Readable } from 'node:stream';
 import { BlueGreenRebuild } from '../src/blue-green-rebuild.js';
+import { copyDocuments } from '../src/documents.js';
 import { InPlaceRebuild } from '../src/in-place-rebuild.js';
 import { makeRunContext, typesenseError } from './helpers.js';
 
@@ -26,13 +28,18 @@ function fakeClient(behaviour: {
   retrieveDataCollection?: () => Promise<unknown>;
   /** The `source` facet counts a search returns. */
   facetCounts?: { value: string; count: number }[];
+  /** The collection the index alias points at; none when omitted. */
+  aliasTarget?: string;
 }) {
   const releasedLocks = vi.fn().mockResolvedValue({});
   const deletedFilters = vi.fn().mockResolvedValue({});
   let lockDocument: unknown;
   const client = {
     aliases: () => ({
-      retrieve: () => Promise.reject(typesenseError(404)),
+      retrieve: () =>
+        behaviour.aliasTarget === undefined
+          ? Promise.reject(typesenseError(404))
+          : Promise.resolve({ collection_name: behaviour.aliasTarget }),
       upsert: () => Promise.resolve({}),
     }),
     collections: (name?: string) => {
@@ -140,6 +147,28 @@ describe('BlueGreenRebuild error paths', () => {
     await expect(run.commit()).resolves.toBeUndefined();
     expect(releasedLocks).toHaveBeenCalledOnce();
   });
+
+  it('creates no collection when the live one cannot be read for a copy', async () => {
+    const createDataCollection = vi.fn().mockResolvedValue({});
+    const { client, releasedLocks } = fakeClient({
+      aliasTarget: 'datasets_1',
+      retrieveDataCollection: () => Promise.reject(typesenseError(500)),
+      createDataCollection,
+    });
+    const writer = new BlueGreenRebuild(client, searchType, {
+      collectionNameFor: () => 'datasets',
+    });
+
+    await expect(
+      writer.openRun({
+        ...makeRunContext(),
+        provenance: { get: async () => null, set: async () => undefined },
+      }),
+    ).rejects.toThrow('HTTP 500');
+    // Nothing was created, so nothing is left behind.
+    expect(createDataCollection).not.toHaveBeenCalled();
+    expect(releasedLocks).toHaveBeenCalledOnce();
+  });
 });
 
 describe('InPlaceRebuild error paths', () => {
@@ -202,5 +231,68 @@ describe('InPlaceRebuild error paths', () => {
     const run = await writer.openRun(makeRunContext());
     await expect(run.commit()).rejects.toThrow(/beyond 2 distinct datasets/);
     expect(deletedFilters).not.toHaveBeenCalled();
+  });
+});
+
+describe('copyDocuments error paths', () => {
+  it('refuses a copy that received fewer documents than its source holds', async () => {
+    // An export cut short ends the stream like a complete one.
+    const exported = Readable.from([Buffer.from('{"id":"a"}\n')], {
+      objectMode: false,
+    });
+    const destroyed = vi.spyOn(exported, 'destroy');
+    const client = {
+      collections: (name: string) => ({
+        retrieve: () =>
+          Promise.resolve({ num_documents: name === 'live' ? 2 : 1 }),
+        documents: () => ({
+          exportStream: () => Promise.resolve(exported),
+          import: () => Promise.resolve('{"success":true}'),
+        }),
+      }),
+    } as unknown as Client;
+
+    await expect(copyDocuments(client, 'live', 'fresh', 100)).rejects.toThrow(
+      'Copying “live” into “fresh” failed: 1 of 2 documents arrived',
+    );
+    expect(destroyed).toHaveBeenCalled();
+  });
+
+  it('splits the export on newlines only, wherever its chunks are cut', async () => {
+    // Typesense exports U+2028 and U+2029 unescaped; neither ends a document.
+    const lines = [
+      '{"id":"a","title":"caf\u00e9 line\u2028separator"}',
+      '{"id":"b","title":"paragraph\u2029separator \u00e9\u00e9n"}',
+      '{"id":"c","title":"last, without a closing newline"}',
+    ];
+    const bytes = Buffer.from(lines.join('\n'));
+    // Three bytes at a time: cut mid-line and inside multi-byte characters.
+    const chunks = Array.from(
+      { length: Math.ceil(bytes.length / 3) },
+      (_, index) => bytes.subarray(index * 3, index * 3 + 3),
+    );
+    const imported: string[] = [];
+    const client = {
+      collections: () => ({
+        retrieve: () => Promise.resolve({ num_documents: lines.length }),
+        documents: () => ({
+          exportStream: () =>
+            Promise.resolve(Readable.from(chunks, { objectMode: false })),
+          import: (batch: string) => {
+            imported.push(batch);
+            return Promise.resolve(
+              batch
+                .split('\n')
+                .map(() => '{"success":true}')
+                .join('\n'),
+            );
+          },
+        }),
+      }),
+    } as unknown as Client;
+
+    await copyDocuments(client, 'live', 'fresh', 2);
+
+    expect(imported).toEqual([lines.slice(0, 2).join('\n'), lines[2]]);
   });
 });

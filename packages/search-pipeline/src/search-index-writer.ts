@@ -139,6 +139,10 @@ export function searchIndexWriter(
       const live = new Set<readonly RootType[]>();
 
       return {
+        // One collection dropped on abort is enough for a dataset’s record to
+        // have to wait for the commit.
+        discardsOnAbort: [...runs.values()].some((run) => run.discardsOnAbort),
+
         write: async (
           dataset: Dataset,
           items: AsyncIterable<TypedSearchDocument>,
@@ -204,7 +208,11 @@ export function searchIndexWriter(
           // (a rollback that threw, or a collection refusing too many of its
           // documents), the collections that took it are flushed again as
           // failed, so a Blue/green swap never ships the dataset in one
-          // collection and not in the one its documents join to.
+          // collection and not in the one its documents join to: built from
+          // zero, each rolls the dataset back; started from a copy, each keeps
+          // the dataset’s earlier documents, which it sweeps only at commit.
+          // An In-place collection has swept by then – it is live, and
+          // reconciles on the dataset’s next successful run.
           const flushed: RunWriter<SearchDocument>[] = [];
           try {
             await settleAll(

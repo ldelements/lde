@@ -272,7 +272,11 @@ async function settleBranches(tasks: readonly Promise<void>[]): Promise<void> {
 }
 
 class FanOutRunWriter<Item> implements RunWriter<Item> {
-  constructor(private readonly runs: RunWriter<Item>[]) {}
+  readonly discardsOnAbort: boolean;
+
+  constructor(private readonly runs: RunWriter<Item>[]) {
+    this.discardsOnAbort = runs.some((run) => run.discardsOnAbort);
+  }
 
   async write(dataset: Dataset, items: AsyncIterable<Item>): Promise<void> {
     const branches = tee(items, this.runs.length);
@@ -319,6 +323,13 @@ class TransformWriter implements DatasetWriter {
   // per dataset after all stages – a TransformWriter only wraps a single write.
 }
 
+/** A dataset’s processing record, held until the run commits – by the
+ *  dataset’s IRI, so the run does not hold on to every dataset it processed. */
+interface RecordAwaitingCommit {
+  readonly iri: URL;
+  readonly record: ProcessingRecord;
+}
+
 /** Discards a dataset's queued output; used to unblock the transform on reset. */
 class DatasetReset extends Error {}
 
@@ -340,10 +351,14 @@ class DatasetTransformWriter implements RunWriter {
     innerWrite: Promise<void>;
   };
 
+  readonly discardsOnAbort?: boolean;
+
   constructor(
     private readonly inner: RunWriter,
     private readonly transform: QuadTransform<BeforeDatasetWriteContext>,
-  ) {}
+  ) {
+    this.discardsOnAbort = inner.discardsOnAbort;
+  }
 
   async write(dataset: Dataset, quads: AsyncIterable<Quad>): Promise<void> {
     const { queue } = this.open(dataset);
@@ -551,11 +566,22 @@ export class Pipeline<Out = Quad> {
         ) as unknown as RunWriter<Out>)
       : openedWriter;
     let abandoned = false;
+    // A writer whose abort discards the run’s output must not leave processing
+    // records behind for datasets the destination never received, so their
+    // records wait here for the commit. Bounded like `selectedSources`: one
+    // record per dataset.
+    const recordsAwaitingCommit: RecordAwaitingCommit[] | undefined =
+      runWriter.discardsOnAbort ? [] : undefined;
 
     try {
       for await (const dataset of datasets) {
         selectedSources.push(dataset.iri.toString());
-        await this.processDataset(dataset, runWriter, context);
+        await this.processDataset(
+          dataset,
+          runWriter,
+          context,
+          recordsAwaitingCommit,
+        );
       }
       // Committing an empty selection would hand every writer an empty
       // membership as if it were the truth: an In-place writer’s sweep reads
@@ -568,6 +594,13 @@ export class Pipeline<Out = Quad> {
       abandoned = selectedSources.length === 0;
       if (!abandoned) {
         await runWriter.commit();
+        for (const { iri, record } of recordsAwaitingCommit ?? []) {
+          await this.persistRecord(
+            runId,
+            new Dataset({ iri, distributions: [] }),
+            record,
+          );
+        }
       }
     } catch (error) {
       await runWriter.abort(error);
@@ -598,6 +631,7 @@ export class Pipeline<Out = Quad> {
     dataset: Dataset,
     runWriter: RunWriter<Out>,
     context: RunContext,
+    recordsAwaitingCommit: RecordAwaitingCommit[] | undefined,
   ): Promise<void> {
     const { runId } = context;
     const datasetStart = Date.now();
@@ -742,8 +776,15 @@ export class Pipeline<Out = Quad> {
       if (!(fallback instanceof ResolvedDistribution)) {
         // Record the failure so a dataset whose source is unchanged is not
         // re-imported every run; it is retried at the next fingerprint change
-        // or version rotation.
-        await this.recordOutcome(runId, dataset, fingerprint, 'failed');
+        // or version rotation – or on the next run, for a writer that
+        // discards on abort (see recordOutcome).
+        await this.recordOutcome(
+          runId,
+          dataset,
+          fingerprint,
+          'failed',
+          recordsAwaitingCommit,
+        );
         skip({ code: 'noDistributionAvailable', message: resolved.message });
         return;
       }
@@ -894,6 +935,7 @@ export class Pipeline<Out = Quad> {
       dataset,
       fingerprint,
       stageFailed ? 'failed' : 'success',
+      recordsAwaitingCommit,
     );
     if (!stageFailed && unread !== undefined) {
       for (const entry of unread.entries()) {
@@ -949,21 +991,49 @@ export class Pipeline<Out = Quad> {
     });
   }
 
-  /** Persist the processing record for a dataset, when a store is configured. */
+  /**
+   * Record how a dataset’s processing ended, when a store is configured:
+   * persisted at once, or – for a writer that discards the run’s output on
+   * abort – once the run has committed.
+   *
+   * Such a writer builds the destination anew, so a failed dataset may be
+   * missing from it altogether: its failure is recorded under no fingerprint,
+   * which never compares equal, and the dataset is retried on every run rather
+   * than skipped as unchanged until its source changes.
+   */
   private async recordOutcome(
     runId: string,
     dataset: Dataset,
     fingerprint: string | null,
     status: ProcessingRecord['status'],
+    recordsAwaitingCommit: RecordAwaitingCommit[] | undefined,
   ): Promise<void> {
     if (!this.provenanceStore) return;
-    try {
-      await this.provenanceStore.set(dataset.iri, {
-        sourceFingerprint: fingerprint,
-        pipelineVersion: this.pipelineVersion!,
-        generatedAt: new Date().toISOString(),
-        status,
+    const record: ProcessingRecord = {
+      sourceFingerprint: fingerprint,
+      pipelineVersion: this.pipelineVersion!,
+      generatedAt: new Date().toISOString(),
+      status,
+    };
+    if (recordsAwaitingCommit) {
+      recordsAwaitingCommit.push({
+        iri: dataset.iri,
+        record:
+          status === 'failed' ? { ...record, sourceFingerprint: null } : record,
       });
+      return;
+    }
+    await this.persistRecord(runId, dataset, record);
+  }
+
+  /** Persist a dataset’s processing record. */
+  private async persistRecord(
+    runId: string,
+    dataset: Dataset,
+    record: ProcessingRecord,
+  ): Promise<void> {
+    try {
+      await this.provenanceStore?.set(dataset.iri, record);
     } catch (error) {
       // A failed write must not abort the run – the dataset simply
       // reprocesses next run, its record not yet updated – but it must be

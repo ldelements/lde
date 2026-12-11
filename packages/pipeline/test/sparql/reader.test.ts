@@ -843,7 +843,10 @@ describe('SparqlConstructReader', () => {
         quads.push(quad);
       }
       expect(quads.length).toBe(2);
-    });
+      // The first request after the tests above, which leave the endpoint idle
+      // for seconds: when it lands on a connection the endpoint has just closed
+      // (“other side closed”), the reader waits 5 s and tries again.
+    }, 15_000);
 
     it('uses fetchRawStream instead of fetchTriples', async () => {
       const fetcher = new SparqlEndpointFetcher();

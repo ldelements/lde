@@ -94,13 +94,21 @@ images.
 | `QLEVER_MEMORY_MAX_SIZE` | `4G`                         | Memory QLever may reserve for queries, e.g. `8G`; raise it when QLever refuses extraction queries (see below). Requires the import path               |
 
 A misconfigured boot reports **all** problems in one error, not one per crash
-loop. `PROVENANCE_FILE` must sit on a durable volume, and cannot be combined
-with `REBUILD_MODE=blue-green`: a skipped dataset would be missing from the
-fresh collection the swap makes live. Its directory must be writable by the
+loop. `PROVENANCE_FILE` must sit on a durable volume. Its directory must be writable by the
 image’s runtime user (uid 1000) – the image pre-creates `/provenance` with
 that ownership, so a named volume mounted there just works, while a bind
 mount must be `chown`ed on the host. A run fails at start when the file is
 not writable, instead of silently never skipping.
+
+`PROVENANCE_FILE` works with both rebuild modes. With
+`REBUILD_MODE=blue-green`, a run starts from a copy of the live collection
+instead of an empty one, so a skipped dataset keeps its documents across the
+swap (see [Skipping unchanged datasets](./search-typesense#skipping-unchanged-datasets)).
+A schema change that alters a collection’s definition makes the next run
+rebuild every dataset from an empty collection, with no rotation of
+`PIPELINE_VERSION`: the indexer keys the skips by the collection definitions as
+well. A change to what a `derive` or a transform writes still needs the
+rotation.
 
 ## Local RDF files
 
@@ -556,8 +564,9 @@ await pipeline.run();
 
 Note what the last argument buys back. `createSearchIndexer` also passes
 `registryTypes` (from `REGISTRY_ROOT_TYPES`), `provenanceStore` and
-`pipelineVersion` (from `PROVENANCE_FILE` + `PIPELINE_VERSION`) into
-`searchIndexerPipeline`. This route bypasses that function, so each is absent
+`pipelineVersion` (from `PROVENANCE_FILE` + `PIPELINE_VERSION`, through
+`pipelineVersionFrom`, which adds the collection definitions for a blue-green
+rebuild) into `searchIndexerPipeline`. This route bypasses that function, so each is absent
 until restated – with no error, just a run that reports nothing, skips nothing
 and reads registry types from the wrong place. That is the cost of leaving the
 convenience, and the reason `transforms` exists rather than sending every

@@ -232,11 +232,7 @@ export function configFromEnvironment(
     datasets,
     problems,
   );
-  const provenance = provenanceFromEnvironment(
-    environment,
-    rebuildMode,
-    problems,
-  );
+  const provenance = provenanceFromEnvironment(environment, problems);
   const qlever = qleverFromEnvironment(environment, problems);
   const localSources = localSourcesFrom(datasets, qlever, problems);
 
@@ -494,7 +490,6 @@ function tuningByTypeFromEnvironment(
 
 function provenanceFromEnvironment(
   environment: Readonly<Record<string, string | undefined>>,
-  rebuildMode: string,
   problems: string[],
 ): ProvenanceConfig | undefined {
   const path = environment['PROVENANCE_FILE'];
@@ -505,12 +500,6 @@ function provenanceFromEnvironment(
   if (!path || !pipelineVersion) {
     problems.push(
       'PROVENANCE_FILE and PIPELINE_VERSION must be set together: the version keys the skip decisions the file remembers',
-    );
-    return undefined;
-  }
-  if (rebuildMode === 'blue-green') {
-    problems.push(
-      'PROVENANCE_FILE cannot be combined with REBUILD_MODE=blue-green: a skipped dataset would be missing from the fresh collection the swap makes live',
     );
     return undefined;
   }
