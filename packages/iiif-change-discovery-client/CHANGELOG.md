@@ -1,3 +1,9 @@
+## 0.0.3 (2026-12-11)
+
+### 🩹 Fixes
+
+- **iiif-change-discovery-client:** try a stream page again after a failure that may pass ([#1171](https://github.com/ldelements/lde/pull/1171))
+
 ## 0.0.2 (2026-12-10)
 
 ### 🩹 Fixes

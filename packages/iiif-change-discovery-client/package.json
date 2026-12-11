@@ -1,6 +1,6 @@
 {
   "name": "@lde/iiif-change-discovery-client",
-  "version": "0.0.2",
+  "version": "0.0.3",
   "description": "Harvest a IIIF Change Discovery stream incrementally: read it newest first, skip what you already have, and stream the changes in bounded memory",
   "repository": {
     "url": "git+https://github.com/ldelements/lde.git",
