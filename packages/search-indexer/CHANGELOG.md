@@ -1,3 +1,16 @@
+## 0.59.1 (2026-12-11)
+
+### 🚀 Features
+
+- **search-indexer:** skip unchanged datasets in a blue-green rebuild ([#1158](https://github.com/ldelements/lde/pull/1158))
+
+### 🧱 Updated Dependencies
+
+- Updated @lde/pipeline-console-reporter to 0.45.1
+- Updated @lde/search-typesense to 0.71.1
+- Updated @lde/search-pipeline to 0.69.1
+- Updated @lde/pipeline to 0.54.1
+
 ## 0.59.0 (2026-12-10)
 
 ### 🧱 Updated Dependencies

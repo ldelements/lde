@@ -1,3 +1,9 @@
+## 0.54.1 (2026-12-11)
+
+### 🚀 Features
+
+- **search-indexer:** skip unchanged datasets in a blue-green rebuild ([#1158](https://github.com/ldelements/lde/pull/1158))
+
 ## 0.54.0 (2026-12-10)
 
 ### 🚀 Features
