@@ -1,0 +1,27 @@
+@prefix sh: <http://www.w3.org/ns/shacl#> .
+@prefix schema: <https://schema.org/> .
+@prefix ex: <https://example.org/shapes/> .
+
+# Checks the material of every CreativeWork in depth.
+ex:CreativeWorkShape
+    a sh:NodeShape ;
+    sh:targetClass schema:CreativeWork ;
+    sh:property [
+        sh:path schema:material ;
+        sh:node ex:DefinedTermShape ;
+    ] .
+
+ex:DefinedTermShape
+    a sh:NodeShape ;
+    sh:class schema:DefinedTerm ;
+    sh:property [
+        sh:path schema:name ;
+        sh:minCount 1 ;
+    ] .
+
+# Only checks that a VisualArtwork is a CreativeWork too, so it declares no
+# paths of its own.
+ex:VisualArtworkShape
+    a sh:NodeShape ;
+    sh:targetClass schema:VisualArtwork ;
+    sh:class schema:CreativeWork .

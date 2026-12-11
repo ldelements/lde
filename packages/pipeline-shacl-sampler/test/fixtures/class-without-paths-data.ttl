@@ -1,0 +1,9 @@
+@prefix schema: <https://schema.org/> .
+@prefix ex: <https://example.org/> .
+
+ex:work a schema:CreativeWork, schema:VisualArtwork ;
+    schema:name "Work"@en ;
+    schema:material ex:paper .
+
+ex:paper a schema:DefinedTerm ;
+    schema:name "paper"@en .

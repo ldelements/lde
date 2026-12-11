@@ -89,7 +89,9 @@ export interface ShaclSampleStagesOptions {
  * N instances of its target class with a CONSTRUCT reader that, for every
  * path chain the SHACL declares (recursively, stopping at leaf constraints
  * or cycles), pulls in the triples reachable along that chain’s terminal
- * node.
+ * node. The reader walks the chains of every target shape, not only those of
+ * its own class: a sampled instance of one class can also be an instance of
+ * another, and the validator checks it against that class’s shape too.
  *
  * Pass a {@link Validator} to attach it to every generated stage:
  *
@@ -115,10 +117,11 @@ export async function shaclSampleStages(
       }
     : undefined;
   const shapes = await extractTargetShapes(options.shapesFile);
+  const pathChains = allPathChains(shapes);
 
   return shapes.map((shape) => {
     const excludeFilter = options.excludeResources?.(shape.targetClass);
-    const query = buildSampleQuery(shape);
+    const query = buildSampleQuery({ ...shape, pathChains });
     return new Stage({
       name: `shacl-sample-${localName(shape.targetClass.value)}`,
       itemSelector: subjectSelector(
@@ -387,4 +390,15 @@ function rewriteIfAlias(
 function localName(iri: string): string {
   const match = /[#/]([^#/]+)$/.exec(iri);
   return (match?.[1] ?? iri).replace(/[^A-Za-z0-9_-]/g, '_');
+}
+
+/** Every target shape’s path chains, each chain once. */
+function allPathChains(shapes: TargetShape[]): NamedNode[][] {
+  const chainsByKey = new Map<string, NamedNode[]>();
+  for (const shape of shapes) {
+    for (const chain of shape.pathChains) {
+      chainsByKey.set(chain.map((path) => path.value).join(' '), chain);
+    }
+  }
+  return [...chainsByKey.values()];
 }
