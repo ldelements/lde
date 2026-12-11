@@ -93,8 +93,8 @@ compileFilter(filter, (property) => {
 A filter is data from outside the program, so `compileFilter` assumes nothing
 about it and does not throw. It returns `{ ok: true, matches }`, or
 `{ ok: false, problems }` with every mistake it found: a value that is not a
-CQL2 JSON object, an unsupported operator, arguments of the wrong shape, an
-unknown or refused property, and an operator that does not fit the property.
+CQL2 JSON object, an unsupported operator, arguments of the wrong shape, a
+blank value, an unknown or refused property, and an operator that does not fit the property.
 
 ## Describing a filter
 
@@ -185,11 +185,13 @@ if (built.ok) {
 | group, `match: 'any'`     | `or`           | `or`                                |
 
 A group of one member is built as that member, since CQL2 combines two or more
-filters. A description comes from a person, so `buildFilter` does not throw: it
-returns `{ ok: true, filter }`, or `{ ok: false, problems }` with every mistake
-it found – an unknown or refused property, a condition without values or with
-an empty one, a single-valued property asked to hold all of several values,
-and a group without members. A value given twice counts once.
+filters. `buildFilter` returns `{ ok: true, filter }`, or `{ ok: false, problems }`
+with the first mistake in each condition – an unknown or refused property, a
+condition without values or with a blank one, a single-valued property asked to
+hold all of several values – and every group without members. A value given
+twice counts once. The description must match its TypeScript type: unlike a
+filter, its shape is not checked at runtime.
 
 Built from the description of a checked filter, `buildFilter` gives that filter
-back, except that an `in` with one value comes back as `=`, which says the same.
+back, except that a value given twice comes back once, and an `in` with one
+value comes back as `=`, which says the same.

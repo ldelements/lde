@@ -13,11 +13,12 @@ export type BuiltFilter =
  * filter is compiled: `a_contains` or `a_overlaps` for an array property, `=`
  * or `in` for a single-valued one.
  *
- * A description holds what a person chose, so the choices are checked and every
- * mistake is collected: a property the lookup does not know or refuses, a
- * condition without values or with an empty one, a single-valued property
- * asked to hold `all` of several values, and a group without members. A value
- * given twice counts once. A group of one member is that member: CQL2 combines
+ * The choices in a description are checked, and the first mistake in each
+ * condition is reported: a property the lookup does not know or refuses, a
+ * condition without values or with a blank one, a single-valued property asked
+ * to hold `all` of several values. A group without members is reported too. A
+ * value given twice counts once. The description must match its type: its
+ * shape is not checked at runtime. A group of one member is that member: CQL2 combines
  * two or more filters.
  */
 export function buildFilter(
@@ -67,7 +68,7 @@ function build(
     return undefined;
   }
   if (values.some((value) => value.trim() === '')) {
-    problems.push(`the condition on “${property}” has an empty value.`);
+    problems.push(`the condition on “${property}” has a blank value.`);
     return undefined;
   }
   if (queryable.array === true) {

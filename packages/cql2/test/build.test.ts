@@ -191,7 +191,7 @@ describe('buildFilter', () => {
         'property “internalNote” is not for filters.',
         'the condition on “about” needs at least one value.',
         '“genre” holds one value, so it cannot hold all of 2 values.',
-        'the condition on “genre” has an empty value.',
+        'the condition on “genre” has a blank value.',
         'a group needs at least one filter.',
       ],
     });

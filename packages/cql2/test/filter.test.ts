@@ -135,7 +135,7 @@ describe('a filter compileFilter refuses', () => {
       problemsOf({ op: '=', args: ['plate', { property: 'genre' }] }),
     ).toEqual([
       '“=” takes two arguments, a { "property": … } and nothing else first, got ["plate",{"property":"genre"}].',
-      '“=” compares a property to one string, got {"property":"genre"}.',
+      '“=” compares a property to one non-blank string, got {"property":"genre"}.',
     ]);
     // One mistake, one problem: a missing value is not reported twice.
     expect(problemsOf({ op: '=', args: [{ property: 'genre' }] })).toEqual([
@@ -145,10 +145,19 @@ describe('a filter compileFilter refuses', () => {
       '“in” takes two arguments, a { "property": … } and nothing else first, got [{"property":"genre"}].',
     ]);
     expect(problemsOf(about('a_contains'))).toEqual([
-      '“a_contains” compares a property to a list of one or more strings, got [].',
+      '“a_contains” compares a property to a list of one or more non-blank strings, got [].',
     ]);
     expect(problemsOf(genre('in', 'plate'))).toEqual([
-      '“in” compares a property to a list of one or more strings, got "plate".',
+      '“in” compares a property to a list of one or more non-blank strings, got "plate".',
+    ]);
+  });
+
+  it('has a blank value, which no record holds', () => {
+    expect(problemsOf(genre('=', ' '))).toEqual([
+      '“=” compares a property to one non-blank string, got " ".',
+    ]);
+    expect(problemsOf(about('a_overlaps', 'pottery', ''))).toEqual([
+      '“a_overlaps” compares a property to a list of one or more non-blank strings, got ["pottery",""].',
     ]);
   });
 
