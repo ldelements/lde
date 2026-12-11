@@ -2,7 +2,8 @@
 
 Reads a subset of [CQL2 JSON](https://docs.ogc.org/is/21-065r2/21-065r2.html),
 the OGC filter language: checks a filter against the properties it may name,
-and tests records against it.
+tests records against it, and describes a filter as conditions and groups and
+builds it back from them.
 
 ```ts
 import { compileFilter } from '@lde/cql2';
@@ -148,3 +149,47 @@ Groups nest as deep as the filter does.
 `describeFilter` takes a filter that was checked. Pass one read from outside
 the program through `compileFilter` first; an operator the package does not
 read throws.
+
+## Building a filter
+
+`buildFilter` goes the other way: it turns a description back into CQL2 JSON,
+for whatever lets a person edit a filter as conditions and groups. It takes the
+same queryables as `compileFilter`, because whether a property holds a list
+decides the operator:
+
+```ts
+import { buildFilter } from '@lde/cql2';
+
+const built = buildFilter(
+  {
+    kind: 'condition',
+    property: 'about',
+    match: 'all',
+    values: ['pottery', 'plates'],
+  },
+  (property) => (property === 'about' ? { array: true } : undefined),
+);
+
+if (built.ok) {
+  built.filter; // { op: 'a_contains', args: [{ property: 'about' }, ['pottery', 'plates']] }
+} else {
+  console.error(built.problems);
+}
+```
+
+| Description               | Array property | Single-valued property              |
+| ------------------------- | -------------- | ----------------------------------- |
+| condition, `match: 'all'` | `a_contains`   | `=`, with one value only            |
+| condition, `match: 'any'` | `a_overlaps`   | `=` for one value, `in` for several |
+| group, `match: 'all'`     | `and`          | `and`                               |
+| group, `match: 'any'`     | `or`           | `or`                                |
+
+A group of one member is built as that member, since CQL2 combines two or more
+filters. A description comes from a person, so `buildFilter` does not throw: it
+returns `{ ok: true, filter }`, or `{ ok: false, problems }` with every mistake
+it found – an unknown or refused property, a condition without values or with
+an empty one, a single-valued property asked to hold all of several values,
+and a group without members. A value given twice counts once.
+
+Built from the description of a checked filter, `buildFilter` gives that filter
+back, except that an `in` with one value comes back as `=`, which says the same.
