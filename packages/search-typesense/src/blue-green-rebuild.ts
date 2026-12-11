@@ -74,9 +74,8 @@ export type BlueGreenRebuildOptions = RebuildOptions;
  * The copy is only taken when the live collection has the definition this run
  * would create ({@link collectionDefinitionHash}, kept in the collection’s
  * metadata). Otherwise – a changed schema, or no live collection yet – the run
- * builds from zero as above, and **every dataset has to be reprocessed**: make
- * the hash part of the pipeline version the skips are keyed by, as
- * `@lde/search-indexer` does.
+ * builds from zero as above and says so ({@link RunWriter.startsEmpty}), which
+ * has the pipeline reprocess every dataset.
  *
  * The caller passes at most the logical index `name` – omitted, it is derived
  * from the {@link SearchType} ({@link deriveCollectionName}), the same
@@ -207,6 +206,9 @@ export class BlueGreenRebuild<
         // Whatever this run wrote is dropped when it aborts, so a dataset’s
         // processing record must not outlive an aborted run.
         discardsOnAbort: true,
+        // Without a copy the collection is built from zero, and a skipped
+        // dataset would be missing from it after the swap.
+        startsEmpty: !copied,
 
         write: async (dataset: Dataset, items: AsyncIterable<TDocument>) =>
           documents.add(dataset, items),

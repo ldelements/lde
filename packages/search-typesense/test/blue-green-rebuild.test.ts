@@ -703,6 +703,17 @@ describe('BlueGreenRebuild', () => {
       await second.abort(new Error('done'));
     });
 
+    it('says it starts empty unless it copied the live collection', async () => {
+      const first = await makeWriter().openRun(skippingRunContext([dataset]));
+      expect(first.startsEmpty).toBe(true);
+      await first.abort(new Error('done'));
+
+      await seed();
+      const second = await makeWriter().openRun(skippingRunContext([dataset]));
+      expect(second.startsEmpty).toBe(false);
+      await second.abort(new Error('done'));
+    });
+
     it('copies in batches, without restamping the run that wrote a document', async () => {
       const writer = new BlueGreenRebuild(client, datasetType, {
         collectionNameFor: () => NAME,

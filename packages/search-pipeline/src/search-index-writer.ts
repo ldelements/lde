@@ -142,6 +142,9 @@ export function searchIndexWriter(
         // One collection dropped on abort is enough for a dataset’s record to
         // have to wait for the commit.
         discardsOnAbort: [...runs.values()].some((run) => run.discardsOnAbort),
+        // One collection that starts empty has to be filled from every
+        // dataset, so none can be skipped.
+        startsEmpty: [...runs.values()].some((run) => run.startsEmpty),
 
         write: async (
           dataset: Dataset,

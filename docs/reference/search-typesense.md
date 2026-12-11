@@ -501,19 +501,10 @@ The copy is taken only when the live collection has the definition this run
 creates. Every collection a `BlueGreenRebuild` creates records a hash of its
 definition (`collectionDefinitionHash`) in its Typesense `metadata`; when the
 live collection’s hash differs, is missing, or there is no live collection,
-the run builds from zero. Then every dataset has to be reprocessed, and the
-writer cannot make the pipeline do that. Make the hash part of the pipeline
-version:
-
-```ts
-import { collectionDefinitionHash } from '@lde/search-typesense';
-
-const pipelineVersion = `${version}+${collectionDefinitionHash(searchType, writerOptions)}`;
-```
-
-[`@lde/search-indexer`](./search-indexer) does this for every root type. With
-it, a schema change needs no version rotation and no collection dropped by
-hand.
+the run builds from zero. It then says so (`RunWriter.startsEmpty`), and the
+pipeline skips no dataset, whatever its records say. So a schema change needs
+no version rotation and no collection dropped by hand, and an index that was
+lost is rebuilt in full.
 
 - The copy is an export of the live collection imported into a fresh one, in
   batches of `batchSize`, its documents as they were stored – the membership
