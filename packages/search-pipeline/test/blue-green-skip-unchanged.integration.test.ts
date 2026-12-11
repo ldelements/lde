@@ -322,6 +322,28 @@ describe('a Blue/green indexer that skips unchanged datasets', () => {
     });
   });
 
+  it('rebuilds every dataset when the index is gone and its records are not', async () => {
+    const sources = makeSources();
+    await makeIndexer(client, sources, provenanceFile).pipeline.run();
+
+    // The search engine lost its data; the provenance file is on another
+    // volume and still says both datasets are unchanged.
+    await reset(client);
+    const { pipeline, processed } = makeIndexer(
+      client,
+      sources,
+      provenanceFile,
+    );
+    await pipeline.run();
+
+    expect(processed).toEqual([datasetA, datasetB]);
+    expect(await liveTitles(client)).toEqual({
+      a1: 'A one',
+      a2: 'A two',
+      b1: 'B one',
+    });
+  });
+
   it('rebuilds every dataset when the collection definition changed', async () => {
     const sources = makeSources();
     await makeIndexer(client, sources, provenanceFile).pipeline.run();
