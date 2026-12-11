@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { beforeAll, describe, it, expect } from 'vitest';
 import { join } from 'node:path';
 import { DataFactory } from 'n3';
 import type { Quad } from '@rdfjs/types';
@@ -320,7 +320,9 @@ describe('shaclSampleStages', () => {
     expect(seen[0]?.[0]?.predicate.value).toBe('https://schema.org/creator');
   });
 
-  it('fingerprints each stage by the queries it sends', async () => {
+  describe('fingerprints each stage by the queries it sends', () => {
+    // Each call parses the shapes file, which takes about a second on CI, so
+    // the baseline is built once and every variant is its own test.
     const fingerprints = async (options: Partial<ShaclSampleStagesOptions>) =>
       (await shaclSampleStages({ shapesFile, ...options })).map(
         (stage) => stage.fingerprint,
@@ -334,27 +336,42 @@ describe('shaclSampleStages', () => {
       }),
       fingerprint: async () => 'inner',
     };
-    // Built in parallel: each call parses the shapes file.
-    const [plain, again, ...variants] = await Promise.all([
-      fingerprints({}),
-      fingerprints({}),
-      fingerprints({ samplesPerClass: 10 }),
-      fingerprints({
-        namespaceAliases: [
-          { canonical: 'https://schema.org/', alias: 'http://schema.org/' },
-        ],
-      }),
-      fingerprints({ excludeResources: () => 'MINUS { ?s a ?o }' }),
-    ]);
-    const [validated, skipping] = await Promise.all([
-      fingerprints({ validator }),
-      fingerprints({ validator, onInvalid: 'skip' }),
-    ]);
+    let plain: (string | undefined)[];
+    beforeAll(async () => {
+      plain = await fingerprints({});
+    });
 
-    expect(new Set(plain).size).toBe(plain.length);
-    expect(again).toEqual(plain);
-    for (const variant of variants) expect(variant).not.toEqual(plain);
-    expect(skipping).not.toEqual(validated);
+    it('gives each stage its own fingerprint, the same on every build', async () => {
+      expect(new Set(plain).size).toBe(plain.length);
+      expect(await fingerprints({})).toEqual(plain);
+    });
+
+    it.each<[string, Partial<ShaclSampleStagesOptions>]>([
+      ['samplesPerClass', { samplesPerClass: 10 }],
+      [
+        'namespaceAliases',
+        {
+          namespaceAliases: [
+            { canonical: 'https://schema.org/', alias: 'http://schema.org/' },
+          ],
+        },
+      ],
+      ['excludeResources', { excludeResources: () => 'MINUS { ?s a ?o }' }],
+    ])('changes with %s', async (_name, options) => {
+      expect(await fingerprints(options)).not.toEqual(plain);
+    });
+
+    it('treats an empty excludeResources fragment like none', async () => {
+      expect(await fingerprints({ excludeResources: () => '' })).toEqual(plain);
+    });
+
+    it('changes with onInvalid', async () => {
+      const [validated, skipping] = await Promise.all([
+        fingerprints({ validator }),
+        fingerprints({ validator, onInvalid: 'skip' }),
+      ]);
+      expect(skipping).not.toEqual(validated);
+    });
   });
 
   it('invokes excludeResources once per sh:targetClass when provided', async () => {
