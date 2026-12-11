@@ -1,4 +1,4 @@
-import { createReadStream, readFileSync } from 'node:fs';
+import { createReadStream } from 'node:fs';
 import { mkdir, rm, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
@@ -176,10 +176,10 @@ export interface PipelineOptions<Out = Quad> {
    *
    * The pipeline stores it combined with what else decides the output, so
    * that a change to any of it reprocesses every dataset without a rotation:
-   * the version of `@lde/pipeline`, the name and
-   * {@link StageOptions.fingerprint} of every stage, and the
-   * {@link Validator.fingerprint} of every validator. Rotate it only for
-   * changes these don’t cover, such as your own code.
+   * the name and {@link StageOptions.fingerprint} of every stage, and the
+   * {@link Validator.fingerprint} of every validator. Rotate it for changes
+   * these don’t cover: your own code, and an upgrade of an LDE package whose
+   * release changes the output.
    */
   pipelineVersion?: string;
   /**
@@ -442,10 +442,6 @@ class DatasetTransformWriter implements RunWriter {
   }
 }
 
-const { version: packageVersion } = JSON.parse(
-  readFileSync(new URL('../package.json', import.meta.url), 'utf8'),
-) as { version: string };
-
 export class Pipeline<Out = Quad> {
   private readonly name: string;
   private readonly datasetSelector: DatasetSelector;
@@ -657,7 +653,6 @@ export class Pipeline<Out = Quad> {
     const logic = createHash('sha256')
       .update(
         JSON.stringify({
-          pipeline: packageVersion,
           stages,
           validators: validators.sort(),
         }),

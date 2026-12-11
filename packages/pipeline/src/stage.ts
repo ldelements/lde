@@ -244,8 +244,8 @@ export interface StageOptions<Out = Quad> {
   bindingsProvider?: DatasetBindingsProvider;
   /**
    * An opaque string that changes whenever this stage’s output could change
-   * for the same source – its queries, the version of the code that builds
-   * them – and only then. Compared for equality only, never parsed.
+   * for the same source – its queries and the options that shape them – and
+   * only then. Compared for equality only, never parsed.
    *
    * A pipeline with a provenance store reprocesses every dataset when a stage’s
    * fingerprint differs from the one stored with that dataset’s last run; see

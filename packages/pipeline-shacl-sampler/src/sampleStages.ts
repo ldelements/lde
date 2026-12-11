@@ -1,4 +1,3 @@
-import { readFileSync } from 'node:fs';
 import {
   aliasVariants,
   Stage,
@@ -18,10 +17,6 @@ import { DataFactory } from 'n3';
 import { extractTargetShapes, type TargetShape } from './pathExtractor.js';
 
 const { namedNode, quad } = DataFactory;
-
-const { version: packageVersion } = JSON.parse(
-  readFileSync(new URL('../package.json', import.meta.url), 'utf8'),
-) as { version: string };
 
 type OnInvalid = NonNullable<StageOptions['validation']>['onInvalid'];
 
@@ -137,11 +132,10 @@ export async function shaclSampleStages(
       maxConcurrency,
       validation,
       // What decides which resources are sampled and which of their triples
-      // are read, so a change to the shapes’ paths or to this package
+      // are read, so a change to the shapes’ paths or to the options
       // reprocesses the datasets. The distribution’s own filters vary per
       // dataset and are left out.
       fingerprint: JSON.stringify({
-        sampler: packageVersion,
         samplesPerClass,
         namespaceAliases,
         onInvalid: validation?.onInvalid,

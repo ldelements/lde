@@ -17,8 +17,7 @@ export interface ProcessingRecord {
   /**
    * The version of the logic under which the dataset was processed: the
    * consumer-declared `pipelineVersion`, followed by a hash of what else
-   * decides the output – the `@lde/pipeline` version and the stages’ and
-   * validators’ fingerprints. Kept separate from {@link sourceFingerprint},
+   * decides the output – the stages’ and validators’ fingerprints. Kept separate from {@link sourceFingerprint},
    * never combined into a single fingerprint: one tracks the data, the other
    * the logic.
    */

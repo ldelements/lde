@@ -90,7 +90,7 @@ the report via `sh:conformanceDisallows`.
 ### Revalidating when the shapes change
 
 `fingerprint()` hashes the loaded shapes as RDF, together with
-`conformanceDisallows` and this package’s version. Reformatting the shapes file
+`conformanceDisallows`. Reformatting the shapes file
 leaves the hash as it was; changing a shape does not. A pipeline with a
 [provenance store](../guide/skip-unchanged-datasets) reads it once per run and
 revalidates every dataset when it changed, so shapes you load from a URL at run
