@@ -109,6 +109,19 @@ describe('ShaclValidator', () => {
     expect(result.violations).toBe(1);
   });
 
+  it('counts qualified values per focus node when focus nodes share a value', async () => {
+    const validator = new ShaclValidator({
+      shapesFile: join(__dirname, 'fixtures', 'shapes-qualified.ttl'),
+    });
+
+    const result = await validator.validate(
+      parseFixture('shared-value.ttl'),
+      dataset,
+    );
+
+    expect(result.conforms).toBe(true);
+  });
+
   it('sets a message on the result when reportWriters consumed violations', async () => {
     // The pipeline's halt-mode error reads ValidationResult.message to point
     // operators at the report; without writers there is nowhere to point.
@@ -470,7 +483,7 @@ describe('ShaclValidator', () => {
       });
 
       // Triggers all three property shapes: one Violation, one Warning, one
-      // custom severity — only the Violation counts.
+      // custom severity – only the Violation counts.
       const result = await validator.validate(
         parseFixture('invalid.ttl'),
         dataset,
