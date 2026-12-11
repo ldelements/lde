@@ -1,0 +1,14 @@
+@prefix sh: <http://www.w3.org/ns/shacl#> .
+@prefix schema: <https://schema.org/> .
+@prefix ex: <https://example.org/shapes#> .
+
+ex:CreativeWorkShape a sh:NodeShape ;
+    sh:targetClass schema:CreativeWork ;
+    sh:property [
+        sh:path schema:associatedMedia ;
+        sh:qualifiedValueShape ex:ManifestShape ;
+        sh:qualifiedMaxCount 1 ;
+    ] .
+
+ex:ManifestShape a sh:NodeShape ;
+    sh:property [ sh:path schema:encodingFormat ; sh:minCount 1 ] .

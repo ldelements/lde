@@ -1,0 +1,9 @@
+@prefix schema: <https://schema.org/> .
+
+<https://example.org/record/1> a schema:CreativeWork ;
+    schema:associatedMedia <https://example.org/media/shared> , <https://example.org/record/1/iiif.json> .
+<https://example.org/record/2> a schema:CreativeWork ;
+    schema:associatedMedia <https://example.org/media/shared> , <https://example.org/record/2/iiif.json> .
+<https://example.org/media/shared> a schema:MediaObject .
+<https://example.org/record/1/iiif.json> schema:encodingFormat "application/ld+json" .
+<https://example.org/record/2/iiif.json> schema:encodingFormat "application/ld+json" .
