@@ -26,6 +26,19 @@ export interface Rendering {
   readonly language: string;
   /** The API URI of the entity a document IRI identifies. */
   readonly entityUri: (iri: string) => string;
+  /**
+   * Collects each node that links to another entity, with the Root Type that
+   * entity would be found in: whether it is indexed is known only by asking,
+   * so the node’s `id` stands until {@link confirmLinks} checks it.
+   */
+  readonly links: Link[];
+}
+
+/** A node linking to an entity by its `id`, kept while it is unconfirmed. */
+export interface Link {
+  readonly node: Node;
+  readonly type: RootType;
+  readonly iri: string;
 }
 
 /** A JSON-LD node as a response serves it. */
@@ -51,7 +64,7 @@ export function entity(
 ): Node {
   return {
     id: rendering.entityUri(iri),
-    ...describedNode(document, searchType, rendering),
+    ...describedNode(document, searchType, rendering, iri),
     [SOURCE_TERM]: iri,
   };
 }
@@ -70,17 +83,20 @@ export function nameOf(
 }
 
 /** A referent of a Root Type: `type`, `name` and its served fields, without
- *  an `id` – the caller adds one where the referent has one. */
+ *  an `id` – the caller adds one where the referent has one. Without a label,
+ *  the name is `fallbackName`, if given: every resource has a name. */
 function describedNode(
   document: Readonly<Record<string, unknown>>,
   searchType: RootType,
   rendering: Rendering,
+  fallbackName?: string,
 ): Node {
   const labelField = labelFieldNameOf(searchType);
-  const name = nameOf(
-    document[labelField] as LocalizedValue | undefined,
-    rendering.language,
-  );
+  const name =
+    nameOf(
+      document[labelField] as LocalizedValue | undefined,
+      rendering.language,
+    ) ?? fallbackName;
   const node: Node = { type: searchType.name };
   if (name !== undefined) {
     node.name = name;
@@ -182,14 +198,35 @@ function referenceEntry(
   if (target === undefined) {
     return typeof document.id === 'string' ? document.id : undefined;
   }
-  const node = describedNode(document, target, rendering);
-  return typeof document.id === 'string'
-    ? {
-        id: rendering.entityUri(document.id),
-        ...node,
-        [SOURCE_TERM]: document.id,
-      }
-    : node;
+  if (typeof document.id !== 'string') {
+    return describedNode(document, target, rendering);
+  }
+  return linkedNode(
+    document.id,
+    describedNode(document, target, rendering, document.id),
+    target,
+    rendering,
+  );
+}
+
+/**
+ * A node for the entity an IRI identifies in `type`’s collection: its `id`,
+ * its description and its source IRI, the `id` registered as a link to
+ * confirm.
+ */
+export function linkedNode(
+  iri: string,
+  description: Node,
+  type: RootType,
+  rendering: Rendering,
+): Node {
+  const node = {
+    id: rendering.entityUri(iri),
+    ...description,
+    [SOURCE_TERM]: iri,
+  };
+  rendering.links.push({ node, type, iri });
+  return node;
 }
 
 /**

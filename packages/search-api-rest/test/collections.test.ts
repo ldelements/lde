@@ -112,16 +112,21 @@ describe('a collection', () => {
     expect(body.pageUriTemplate).toBeUndefined();
   });
 
-  it('serves page 1 of an empty collection, unpaged', async () => {
+  it('serves page 1 of an empty collection, and no page after it', async () => {
     const { get } = api({}, { CreativeWork: [] });
     const body = await json(
       await get('/v1/collections/creative-works?q=none&page=1'),
     );
-    expect(body).toMatchObject({ type: 'Page', items: [] });
+    expect(body).toMatchObject({
+      type: 'Page',
+      items: [],
+      partOf: {
+        totalItems: 0,
+        first: { id: `${WORKS}?q=none&page=1`, type: 'Page' },
+      },
+    });
     expect(body.next).toBeUndefined();
-    expect(body.partOf.totalItems).toBe(0);
-    expect(body.partOf.first).toBeUndefined();
-    expect(body.partOf.pageUriTemplate).toBeUndefined();
+    expect(body.partOf.last).toBeUndefined();
     expect(
       (await get('/v1/collections/creative-works?q=none&page=2')).status,
     ).toBe(404);

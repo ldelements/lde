@@ -52,6 +52,7 @@ const RESOURCE_TYPES: Readonly<Record<string, string>> = {
 const RESOURCE_PROPERTIES: Readonly<Record<string, unknown>> = {
   name: `${ACTIVITY_STREAMS}name`,
   totalItems: `${ACTIVITY_STREAMS}totalItems`,
+  estimatedTotalItems: `${TERMS}estimatedTotalItems`,
   items: { '@id': `${ACTIVITY_STREAMS}items`, '@container': '@list' },
   first: `${ACTIVITY_STREAMS}first`,
   last: `${ACTIVITY_STREAMS}last`,

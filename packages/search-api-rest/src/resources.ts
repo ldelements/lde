@@ -15,13 +15,21 @@ import {
   isQueryableFacet,
   labelFieldNameOf,
   labelTargetNamesOf,
+  rootTypeNamed,
   sortableFields,
   unixSecondsToIso,
   type FacetDeclaration,
 } from '@lde/search/adapter';
-import { SOURCE_TERM, SPECIFICATION } from './context.js';
+import { SPECIFICATION } from './context.js';
 import { servedLanguageOf } from './negotiation.js';
-import { entity, nameOf, type Node, type Rendering } from './representation.js';
+import {
+  entity,
+  linkedNode,
+  nameOf,
+  type Link,
+  type Node,
+  type Rendering,
+} from './representation.js';
 
 /** A request the API refuses, answered as Problem Details. */
 export class Problem extends Error {
@@ -41,6 +49,10 @@ export interface Api {
   readonly languages: readonly string[];
   readonly maxPageSize: number;
   readonly maxFacetLimit: number;
+  /** Labels of a boolean facet’s values, by language. */
+  readonly booleanLabels: Readonly<
+    Record<string, { readonly true: string; readonly false: string }>
+  >;
   /** Root Types by their collection’s path identifier. */
   readonly collections: ReadonlyMap<string, RootType>;
   /** Each type’s policy ({@link SearchRestTypeOptions.queryDefaults}). */
@@ -171,12 +183,9 @@ export async function collection(
         type: 'CuratedCollection',
         name,
         totalItems: result.total,
-        // An empty collection is not divided into pages.
-        ...(result.total > 0 && {
-          pageUriTemplate,
-          first: pageReference(1),
-          ...last,
-        }),
+        pageUriTemplate,
+        first: pageReference(1),
+        ...last,
       },
     };
   }
@@ -261,15 +270,26 @@ export async function facetCollection(
   }
   const size = sizeOf(parameters, DEFAULT_FACET_SIZE, api.maxFacetLimit);
   const order = parameters.get('orderBy');
-  if (order !== null && !['count', 'count:desc'].includes(order)) {
+  const closed = isClosedFacet(facet);
+  const ordering = facetOrderOf(
+    order,
+    closed,
+    isBinnedRangeFacet(facet.field)
+      ? { by: 'value', direction: 'asc' }
+      : { by: 'count', direction: 'desc' },
+  );
+  if (ordering === undefined) {
     throw new Problem(
       400,
       'Invalid request',
-      `orderBy must be count:desc, the order facet values are counted in; got “${order}”.`,
+      closed
+        ? `orderBy takes count or value, each [:asc|:desc]; got “${order}”.`
+        : `orderBy must be count:desc, the order an engine caps facet values in; got “${order}”.`,
     );
   }
+  const queryable = isQueryableFacet(facet, api.schema);
   const text = facetQueryText(parameters.get('q') ?? undefined);
-  if (text !== undefined && !isQueryableFacet(facet, api.schema)) {
+  if (text !== undefined && !queryable) {
     throw new Problem(
       400,
       'Invalid request',
@@ -284,15 +304,24 @@ export async function facetCollection(
     limit: 0,
     offset: 0,
     facets: [name],
-    facetLimits: { [name]: size },
+    // A closed facet is fetched whole, to be ordered and cut here; an open
+    // one is capped by the engine, by count.
+    facetLimits: { [name]: closed ? api.maxFacetLimit : size },
     ...(facetQueries && { facetQueries }),
     locale: scope.language,
   });
   const counted = result.facets[name];
-  const buckets = counted?.buckets ?? [];
-  const totalItems =
-    counted?.totalValues ??
-    (buckets.length < size ? buckets.length : undefined);
+  const all = counted?.buckets ?? [];
+  const buckets = sortBuckets(all, ordering).slice(0, size);
+  // A closed facet, or fewer values than asked for, is all of them: an exact
+  // count. Past an open facet’s cap only the engine’s count is known, which
+  // the port allows to be an estimate.
+  const total =
+    closed || all.length < size
+      ? { totalItems: all.length }
+      : counted?.totalValues !== undefined
+        ? { estimatedTotalItems: counted.totalValues }
+        : {};
 
   const selection = new URLSearchParams();
   if (text !== undefined) selection.set('q', text);
@@ -304,10 +333,10 @@ export async function facetCollection(
     type: 'FacetCollection',
     name,
     dimension: name,
-    ...(totalItems !== undefined && { totalItems }),
+    ...total,
     items: buckets.map((bucket) => facetItem(bucket, facet, api, scope)),
     partOf: facetsReference(scope, path),
-    capabilities: [SIMPLE_SEARCH],
+    ...(queryable && { capabilities: [SIMPLE_SEARCH] }),
   };
 }
 
@@ -349,6 +378,49 @@ export async function entityResource(
   );
 }
 
+/**
+ * Drop the `id` of every link whose entity the API does not serve, so each
+ * `id` a response holds dereferences. Asks each linked Root Type once, for
+ * the IRIs of the response in batches, through the type’s policy – exactly
+ * what the entity endpoint would answer.
+ */
+export async function confirmLinks(
+  api: Api,
+  links: readonly Link[],
+  language: string,
+): Promise<void> {
+  const byType = new Map<RootType, Link[]>();
+  for (const link of links) {
+    const typeLinks = byType.get(link.type);
+    if (typeLinks === undefined) byType.set(link.type, [link]);
+    else typeLinks.push(link);
+  }
+  await Promise.all(
+    [...byType].map(async ([type, typeLinks]) => {
+      const iris = [...new Set(typeLinks.map((link) => link.iri))];
+      const found = new Set<string>();
+      for (let start = 0; start < iris.length; start += LINK_BATCH) {
+        const batch = iris.slice(start, start + LINK_BATCH);
+        const result = await search(api, type, {
+          where: [filterOn({ field: ID_FIELD, in: batch })],
+          orderBy: [],
+          limit: batch.length,
+          offset: 0,
+          facets: [],
+          locale: language,
+        });
+        for (const hit of result.hits) found.add(hit.id);
+      }
+      for (const link of typeLinks) {
+        if (!found.has(link.iri)) delete link.node.id;
+      }
+    }),
+  );
+}
+
+/** The IRIs one link-confirming search asks for. */
+const LINK_BATCH = 100;
+
 /** The URI of the context document. */
 function contextUri(scope: Scope): string {
   return `${scope.base}/context.json`;
@@ -368,7 +440,11 @@ function facetItem(
     const { field } = facet;
     if (facet.presence === true || field.kind === 'boolean') {
       const value = bucket.is ?? bucket.value === 'true';
-      return { type: 'FacetBooleanValue', name: String(value), value };
+      return {
+        type: 'FacetBooleanValue',
+        name: booleanName(api.booleanLabels, scope.language, value),
+        value,
+      };
     }
     if (isBinnedRangeFacet(field)) {
       const bound = (stored: number | undefined) =>
@@ -389,13 +465,18 @@ function facetItem(
       return { type: 'FacetValue', name: servedDate(Number(bucket.value)) };
     }
     const [target] = labelTargetNamesOf(field, api.schema);
-    if (target !== undefined) {
-      return {
-        id: scope.entityUri(bucket.value),
-        type: target,
-        name: nameOf(bucket.label, scope.language) ?? bucket.value,
-        [SOURCE_TERM]: bucket.value,
-      };
+    const targetType =
+      target === undefined ? undefined : rootTypeNamed(api.schema, target);
+    if (targetType !== undefined) {
+      return linkedNode(
+        bucket.value,
+        {
+          type: targetType.name,
+          name: nameOf(bucket.label, scope.language) ?? bucket.value,
+        },
+        targetType,
+        scope,
+      );
     }
     return { type: 'FacetValue', name: bucket.value };
   }
@@ -572,4 +653,83 @@ function search(api: Api, searchType: RootType, query: SearchQuery) {
     ...(facetLimits && { facetLimits }),
     ...(facetQueries && { facetQueries }),
   });
+}
+
+/** How a facet collection’s values are ordered: by count or by value. */
+interface FacetOrder {
+  readonly by: 'count' | 'value';
+  readonly direction: 'asc' | 'desc';
+}
+
+/**
+ * Whether a facet’s values are a closed set the engine always returns whole –
+ * a boolean, presence, or declared bins – so the API can order them itself.
+ * An open facet is capped by count, and ordering the cap by value would serve
+ * the most frequent values sorted, not the first values.
+ */
+function isClosedFacet(facet: FacetDeclaration): boolean {
+  return (
+    facet.presence === true ||
+    facet.field.kind === 'boolean' ||
+    isBinnedRangeFacet(facet.field)
+  );
+}
+
+/**
+ * The order `orderBy` names, `fallback` when it names none, or `undefined`
+ * for one this facet cannot serve: a closed facet takes count or value either
+ * way, an open one only count, descending.
+ */
+function facetOrderOf(
+  order: string | null,
+  closed: boolean,
+  fallback: FacetOrder,
+): FacetOrder | undefined {
+  if (order === null) {
+    return fallback;
+  }
+  const [by, direction, ...rest] = order.split(':');
+  if (
+    rest.length > 0 ||
+    (by !== 'count' && by !== 'value') ||
+    (direction !== undefined && direction !== 'asc' && direction !== 'desc')
+  ) {
+    return undefined;
+  }
+  const ordering: FacetOrder = {
+    by,
+    direction: direction ?? (by === 'count' ? 'desc' : 'asc'),
+  };
+  return closed || (ordering.by === 'count' && ordering.direction === 'desc')
+    ? ordering
+    : undefined;
+}
+
+/** A closed facet’s buckets in the requested order; an open facet’s come in
+ *  the engine’s count order already. */
+function sortBuckets(
+  buckets: readonly FacetBucket[],
+  ordering: FacetOrder,
+): readonly FacetBucket[] {
+  const sign = ordering.direction === 'asc' ? 1 : -1;
+  const valueOf = (bucket: FacetBucket) =>
+    ordering.by === 'count'
+      ? bucket.count
+      : bucket.is !== undefined
+        ? Number(bucket.is)
+        : (bucket.min ?? Number.NEGATIVE_INFINITY);
+  return [...buckets].sort(
+    (left, right) => sign * (valueOf(left) - valueOf(right)),
+  );
+}
+
+/** A boolean facet value’s label in the response language: the deployment’s,
+ *  by language or its primary subtag, else the boolean itself. */
+function booleanName(
+  labels: Api['booleanLabels'],
+  language: string,
+  value: boolean,
+): string {
+  const named = labels[language] ?? labels[language.split('-')[0]!];
+  return named?.[String(value) as 'true' | 'false'] ?? String(value);
 }

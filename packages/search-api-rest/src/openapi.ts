@@ -171,10 +171,21 @@ export function buildOpenApi(
             maximum: api.maxFacetLimit,
             default: Math.min(DEFAULT_FACET_SIZE, api.maxFacetLimit),
           }),
-          parameter('orderBy', 'The order of the facet values.', {
-            type: 'string',
-            enum: ['count', 'count:desc'],
-          }),
+          parameter(
+            'orderBy',
+            'The order of the facet values. A boolean, presence or binned facet takes count or value, each ascending or descending, and lists bins low to high by default; any other facet only count:desc, its default.',
+            {
+              type: 'string',
+              enum: [
+                'count',
+                'count:asc',
+                'count:desc',
+                'value',
+                'value:asc',
+                'value:desc',
+              ],
+            },
+          ),
         ],
         responses: { '200': resource(ref('FacetCollection')), ...problems },
       },
@@ -295,7 +306,7 @@ const reference = (type: string): Schema => ({
 const SHARED_SCHEMAS: Record<string, Schema> = {
   Problem: {
     type: 'object',
-    required: ['status', 'title', 'detail'],
+    required: ['type', 'status', 'title', 'detail'],
     properties: {
       status: { type: 'integer' },
       title: { type: 'string' },
@@ -380,6 +391,7 @@ const SHARED_SCHEMAS: Record<string, Schema> = {
       name: { type: 'string' },
       dimension: { type: 'string' },
       totalItems: { type: 'integer' },
+      estimatedTotalItems: { type: 'integer' },
       items: { type: 'array', items: ref('FacetItem') },
       partOf: reference('Collection'),
       capabilities: { type: 'array', items: { type: 'string', format: 'uri' } },

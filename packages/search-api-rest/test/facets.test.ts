@@ -46,13 +46,14 @@ describe('the facet collections of a collection', () => {
 
 describe('a facet collection', () => {
   it('serves literal values as Facet Values, with the dimension it groups by', async () => {
-    expect(await facet('keyword')).toEqual({
+    expect(await facet('keyword', '?size=2')).toEqual({
       '@context': `${BASE}/v1/context.json`,
-      id: `${FACETS}/keyword`,
+      id: `${FACETS}/keyword?size=2`,
       type: 'FacetCollection',
       name: 'keyword',
       dimension: 'keyword',
-      totalItems: 40,
+      // As many values as asked for: more may exist, as the engine estimates.
+      estimatedTotalItems: 40,
       items: [
         {
           type: 'FacetItem',
@@ -74,7 +75,7 @@ describe('a facet collection', () => {
 
   it('serves a reference’s values as entities, named in the response language', async () => {
     const body = await facet('creator', '', 'nl');
-    expect(body.items).toEqual([
+    expect(body.items.slice(0, 1)).toEqual([
       {
         type: 'FacetItem',
         count: 8,
@@ -87,7 +88,7 @@ describe('a facet collection', () => {
       },
     ]);
     // Fewer values than the cap: that is all of them.
-    expect(body.totalItems).toBe(1);
+    expect(body.totalItems).toBe(2);
   });
 
   it('serves a boolean as Facet Boolean Values', async () => {
@@ -95,12 +96,12 @@ describe('a facet collection', () => {
       {
         type: 'FacetItem',
         count: 120,
-        value: { type: 'FacetBooleanValue', name: 'true', value: true },
+        value: { type: 'FacetBooleanValue', name: 'Yes', value: true },
       },
       {
         type: 'FacetItem',
         count: 75,
-        value: { type: 'FacetBooleanValue', name: 'false', value: false },
+        value: { type: 'FacetBooleanValue', name: 'No', value: false },
       },
     ]);
   });
@@ -130,6 +131,87 @@ describe('a facet collection', () => {
         },
       },
     ]);
+  });
+
+  it('counts every value exactly when fewer than size come back', async () => {
+    const body = await facet('keyword');
+    expect(body.totalItems).toBe(2);
+    expect(body.estimatedTotalItems).toBeUndefined();
+  });
+
+  it('names boolean values in the response language, as the deployment labels them', async () => {
+    const dutch = await facet('hasImage', '', 'nl');
+    expect(
+      dutch.items.map((item: { value: { name: string } }) => item.value.name),
+    ).toEqual(['Ja', 'Nee']);
+    const { get } = api({
+      booleanLabels: { en: { true: 'With image', false: 'Without image' } },
+    });
+    const labelled = await (
+      await get('/v1/collections/creative-works/facets/hasImage', {
+        'accept-language': 'en',
+      })
+    ).json();
+    expect(labelled.items[0].value.name).toBe('With image');
+    const unlabelled = await (
+      await get('/v1/collections/creative-works/facets/hasImage', {
+        'accept-language': 'nl',
+      })
+    ).json();
+    expect(unlabelled.items[0].value).toMatchObject({
+      name: 'true',
+      value: true,
+    });
+  });
+
+  it('advertises simple search only where q can search the values', async () => {
+    expect((await facet('keyword')).capabilities).toEqual([
+      'https://docs.nde.nl/integration-layer-api/rest/v1/simple-search',
+    ]);
+    expect((await facet('hasImage')).capabilities).toBeUndefined();
+  });
+
+  it('lists bins low to high, and orders a closed facet as asked', async () => {
+    const names = (body: { items: { value: { name: string } }[] }) =>
+      body.items.map((item) => item.value.name);
+    expect(names(await facet('width'))).toEqual(['small', 'large']);
+    expect(names(await facet('width', '?orderBy=value:desc'))).toEqual([
+      'large',
+      'small',
+    ]);
+    expect(names(await facet('width', '?orderBy=count:asc'))).toEqual([
+      'large',
+      'small',
+    ]);
+    expect(names(await facet('hasImage', '?orderBy=value'))).toEqual([
+      'No',
+      'Yes',
+    ]);
+  });
+
+  it('fetches a closed facet whole, then orders and cuts it to size', async () => {
+    const { get, queries } = api();
+    const body = await (
+      await get(
+        '/v1/collections/creative-works/facets/hasImage?size=1&orderBy=value',
+      )
+    ).json();
+    expect(queries[0]!.query.facetLimits).toEqual({ hasImage: 100 });
+    expect(body.items).toHaveLength(1);
+    expect(body.items[0].value.value).toBe(false);
+    expect(body.totalItems).toBe(2);
+    expect(body.estimatedTotalItems).toBeUndefined();
+  });
+
+  it('links a referent to its entity only where the entity is served', async () => {
+    const [found, unknown] = (await facet('creator')).items;
+    expect(found.value.id).toBeDefined();
+    // In no collection, so no entity URI that would 404.
+    expect(unknown.value).toEqual({
+      type: 'Person',
+      name: 'https://id.example.org/people/unknown',
+      sourceId: 'https://id.example.org/people/unknown',
+    });
   });
 
   it('searches its values with q and caps them with size', async () => {
@@ -163,7 +245,12 @@ describe('a facet collection', () => {
     [
       'keyword',
       '?orderBy=value',
-      'orderBy must be count:desc, the order facet values are counted in; got “value”.',
+      'orderBy must be count:desc, the order an engine caps facet values in; got “value”.',
+    ],
+    [
+      'width',
+      '?orderBy=name',
+      'orderBy takes count or value, each [:asc|:desc]; got “name”.',
     ],
     [
       'keyword',

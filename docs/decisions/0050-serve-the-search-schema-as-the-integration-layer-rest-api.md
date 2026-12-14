@@ -70,6 +70,10 @@ both and serves the ones `SEARCH_API_SURFACES` lists, both by default.
 - One schema and one engine serve both surfaces, so they cannot disagree about
   a document. The server applies the same per-type `queryDefaults` and limits to
   both.
+- A response that links to other entities asks each referenced Root Type
+  which of them it serves, one batched search per type, so every `id`
+  dereferences. Neither a label nor anything else the engine returns says
+  whether a referent is indexed.
 - An entity request costs one search per Root Type. With two or three types
   that is cheap; a cross-type lookup in the port would make it one.
 - [Stored filters](0045-mark-a-document-with-the-stored-filters-it-matches.md)

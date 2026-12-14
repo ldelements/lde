@@ -63,8 +63,13 @@ export function negotiateLanguage(
   return negotiator.languages([...languages])[0];
 }
 
-/** The most preferred of `mediaTypes` an `Accept` header accepts, or
- *  `undefined` when it accepts none. No header accepts the first. */
+/**
+ * The most preferred of `mediaTypes` an `Accept` header accepts, or
+ * `undefined` when it accepts none. The first is the default: no header
+ * accepts it, and so does a header that names another type beside a
+ * wildcard accepting the default (`application/json, *\/*`), because the
+ * specification serves another type only when it is the one asked for.
+ */
 export function negotiateMediaType(
   header: string | null,
   mediaTypes: readonly string[],
@@ -72,7 +77,17 @@ export function negotiateMediaType(
   const negotiator = new Negotiator({
     headers: header === null ? {} : { accept: header },
   });
-  return negotiator.mediaTypes([...mediaTypes])[0];
+  const preferred = negotiator.mediaTypes([...mediaTypes])[0];
+  const [fallback] = mediaTypes;
+  if (
+    preferred !== fallback &&
+    fallback !== undefined &&
+    negotiator.mediaTypes([fallback]).length > 0 &&
+    !negotiator.mediaTypes().includes(fallback)
+  ) {
+    return fallback;
+  }
+  return preferred;
 }
 
 /**

@@ -120,6 +120,69 @@ describe('an entity', () => {
     expect(body.description).toBeUndefined();
   });
 
+  it('names an entity without a label by its IRI, and links only found referents', async () => {
+    const { get } = api(
+      {},
+      {
+        CreativeWork: [
+          {
+            id: NIGHT_WATCH,
+            document: {
+              creator: [
+                { id: 'https://id.example.org/people/unknown' },
+                // Named in the source without an IRI.
+                { label: { nl: ['Anoniem'] } },
+              ],
+            },
+          },
+        ],
+      },
+    );
+    const body = await (await get(NIGHT_WATCH_PATH)).json();
+    expect(body.name).toBe(NIGHT_WATCH);
+    expect(body.creator).toEqual([
+      {
+        type: 'Person',
+        name: 'https://id.example.org/people/unknown',
+        sourceId: 'https://id.example.org/people/unknown',
+      },
+      {
+        type: 'Person',
+        name: 'Anoniem',
+        label: { value: 'Anoniem', language: 'nl' },
+      },
+    ]);
+  });
+
+  it('links a referent exactly when its entity is served, label or not', async () => {
+    const UNLABELLED = 'https://id.example.org/people/unlabelled';
+    const MISSING = 'https://id.example.org/people/missing';
+    const { get, queries } = api(
+      {},
+      {
+        CreativeWork: [
+          {
+            id: NIGHT_WATCH,
+            document: {
+              creator: [
+                { id: UNLABELLED },
+                // Labelled by the source, but in no collection.
+                { id: MISSING, label: { nl: ['Vermist'] } },
+              ],
+            },
+          },
+        ],
+        Person: [{ id: UNLABELLED, document: {} }],
+      },
+    );
+    const body = await (await get(NIGHT_WATCH_PATH)).json();
+    expect(body.creator[0].id).toBe(entityUri(UNLABELLED));
+    expect(body.creator[1].id).toBeUndefined();
+    expect(body.creator[1].sourceId).toBe(MISSING);
+    // One search finds the entity per type, one confirms the links.
+    expect(queries.filter(({ type }) => type === 'Person')).toHaveLength(2);
+  });
+
   it('leaves out a served field that names no property', async () => {
     const thing = {
       name: 'Thing',

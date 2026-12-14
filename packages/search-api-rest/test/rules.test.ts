@@ -59,6 +59,9 @@ describe('media types', () => {
     ['application/json', 'application/json'],
     ['application/json, application/problem+json', 'application/json'],
     ['application/ld+json;q=0.5, application/json', 'application/json'],
+    // JSON only when it alone is asked for: a wildcard accepts the default.
+    ['application/json, */*', 'application/ld+json'],
+    ['application/json, application/*;q=0.1', 'application/ld+json'],
   ])('answers Accept %s with %s', async (accept, contentType) => {
     const { get } = api();
     const response = await get(ENTITY, accept === undefined ? {} : { accept });
@@ -196,6 +199,7 @@ describe('errors', () => {
     );
     expect(response.headers.get('content-language')).toBe('en');
     expect(await response.json()).toEqual({
+      type: `${BASE}/v1/problems/resource-not-found`,
       status: 404,
       title: 'Resource not found',
       detail: 'No collection found with path identifier “none”.',

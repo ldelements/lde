@@ -196,6 +196,7 @@ export const facets: Readonly<Record<string, Facet>> = {
         count: 8,
         label: { nl: ['Rembrandt van Rijn'], en: ['Rembrandt'] },
       },
+      { value: 'https://id.example.org/people/unknown', count: 1 },
     ],
   },
   hasImage: {

@@ -37,6 +37,7 @@ const response = await rest(new Request('https://search.example.org/v1'));
 | `baseUrl`       | the request origin | The public URL every resource `id` is built from; its path is a prefix to the version, so `…/search` serves `/search/v1` |
 | `maxPageSize`   | `100`              | The largest `size` a collection page takes                                                                               |
 | `maxFacetLimit` | `100`              | The largest `size` a facet collection takes                                                                              |
+| `booleanLabels` | Yes/No, Ja/Nee     | The names of a boolean facet’s values, by language: `{ en: { true: 'Yes', false: 'No' } }`; otherwise `true` and `false` |
 | `types`         | –                  | Per-type `queryDefaults`: a function from the built query to the one the engine runs, as in GraphQL                      |
 
 The handler is built once, at startup: it generates the context and refuses
@@ -81,7 +82,8 @@ offer: either is answered with 400.
 An entity’s `id` is its URL in this API, `/v1/entities/` and its IRI
 URL-encoded; the IRI itself is published as `sourceId`. Its `type` is its
 Root Type’s name, and `name` its label field’s value in the response language,
-as a plain string. Every `output` field follows under its own name:
+as a plain string – or the IRI, for a document without a label. Every `output`
+field follows under its own name:
 
 ```json
 {
@@ -109,8 +111,13 @@ as a plain string. Every `output` field follows under its own name:
   Where the document has no value in that language, it falls back to one it
   has, tagged with that language, so the tag is always true. Untagged text
   (`und`) carries no `language`.
-- **A lookup reference** is an entity of the type it resolves to; an
-  **inline** one a nested object; an **`idOnly`** one the IRI.
+- **A lookup reference** is an entity of the type it resolves to, with its
+  `sourceId`. Its `id` links to the entity only where the API serves that
+  entity: each response asks every referenced Root Type once, in batches of
+  100 IRIs and through the type’s `queryDefaults`, which of its referents it
+  holds. An unindexed referent keeps its `sourceId`, and its IRI as `name`
+  where it has no label. An **inline** reference is a nested object; an
+  **`idOnly`** one the IRI.
 - **A boolean** the document lacks is `false`; **a date** keeps its precision
   (`1642`, `1642-06`, `1642-06-01`).
 
@@ -118,16 +125,28 @@ as a plain string. Every `output` field follows under its own name:
 
 A collection with `facetable` fields links its facet collections. A facet
 collection is one page of at most `size` values (10 by default, at most
-`maxFacetLimit`), most frequent first, with no `next`: ask for more with a
-larger `size`. `q` searches a facet’s values, where its engine can. `page`, and
-any `orderBy` but `count:desc`, are 400.
+`maxFacetLimit`), with no `next`: ask for more with a larger `size`. `page` is 400. When fewer values than `size` come back, they are all of them and
+`totalItems` counts them; otherwise the engine’s count is served as
+`estimatedTotalItems`, since an engine may approximate it.
+
+`q` searches a facet’s values where they can be searched, and only such a
+facet advertises the simple-search capability. Ordering depends on whether a
+facet’s values are a closed set:
+
+- **A boolean, presence or binned facet** is fetched whole, then ordered and
+  cut to `size` by the API, so it takes `orderBy` `count` or `value`, each
+  `:asc` or `:desc`, and its `totalItems` is exact. Bins are listed low to
+  high by default, booleans by count.
+- **Any other facet** is capped by count, so it takes only `count:desc`, its
+  default: ordering the cap by value would serve the most frequent values
+  sorted, not the first values.
 
 Each item’s `value` follows the facet’s field:
 
 | Field                   | Value                                                                             |
 | ----------------------- | --------------------------------------------------------------------------------- |
-| a reference with labels | the entity it names, in the response language                                     |
-| a boolean, or presence  | `FacetBooleanValue` with `value` `true`/`false`                                   |
+| a reference with labels | the entity it names, in the response language, linked where the API serves it     |
+| a boolean, or presence  | `FacetBooleanValue` with `value` `true`/`false`, named by `booleanLabels`         |
 | a binned number or date | `FacetNumberRangeValue` / `FacetDateRangeValue`, `min` inclusive, `max` exclusive |
 | anything else           | `FacetValue` named by the value                                                   |
 
@@ -138,7 +157,9 @@ so this waits for it.
 ## Negotiation
 
 - **Media type.** `application/ld+json` by default and for `*/*`;
-  `application/json` on request, with the same body. Anything else is 406.
+  `application/json`, with the same body, when it is the one asked for.
+  `application/json, */*` gets JSON-LD, because the wildcard accepts the
+  default, as the specification’s JSON-LD rules require. Anything else is 406.
 - **Language.** One language per response, named in `Content-Language`,
   negotiated from `Accept-Language` among the languages the schema’s text
   fields declare (without `und`), in declaration order; the first is the
@@ -146,8 +167,9 @@ so this waits for it.
   untagged text serves `und`.
 - Every response carries `API-Version`, `Vary: Accept, Accept-Language` and
   `Access-Control-Allow-Origin: *`; `OPTIONS` answers a CORS preflight.
-- Errors are Problem Details (`application/problem+json`) with `status`,
-  `title` and `detail`, in English. An engine failure is logged and answered
+- Errors are Problem Details (`application/problem+json`) with `type`,
+  `status`, `title` and `detail`, in English. The `type` is a URI under the
+  API naming the kind of problem, such as `/v1/problems/resource-not-found`. An engine failure is logged and answered
   with 500, without its message.
 
 ## Fields as RDF

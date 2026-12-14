@@ -15,6 +15,7 @@ import { buildOpenApi } from './openapi.js';
 import {
   apiRoot,
   collection,
+  confirmLinks,
   entityResource,
   facetCollection,
   facetCollections,
@@ -61,9 +62,22 @@ export interface SearchRestHandlerOptions {
   readonly maxPageSize?: number;
   /** The most values a facet collection serves (`size`). @default 100 */
   readonly maxFacetLimit?: number;
+  /**
+   * The names of a boolean facet’s values, by language tag: `{ en: { true:
+   * 'Yes', false: 'No' } }`. A response language without labels names them
+   * `true` and `false`. @default English and Dutch: Yes/No, Ja/Nee
+   */
+  readonly booleanLabels?: Readonly<
+    Record<string, { readonly true: string; readonly false: string }>
+  >;
   /** Per-type options, keyed by the Root Type’s `name`. */
   readonly types?: Readonly<Record<string, SearchRestTypeOptions>>;
 }
+
+const DEFAULT_BOOLEAN_LABELS = {
+  en: { true: 'Yes', false: 'No' },
+  nl: { true: 'Ja', false: 'Nee' },
+};
 
 const JSON_LD = 'application/ld+json';
 const JSON_TYPE = 'application/json';
@@ -110,6 +124,7 @@ export function createSearchRestHandler(
     languages: supportedLanguages(schema),
     maxPageSize: positive('maxPageSize', options.maxPageSize ?? 100),
     maxFacetLimit: positive('maxFacetLimit', options.maxFacetLimit ?? 100),
+    booleanLabels: options.booleanLabels ?? DEFAULT_BOOLEAN_LABELS,
     collections: collectionPaths(schema),
     queryDefaults: (searchType) =>
       options.types?.[searchType.name]?.queryDefaults ?? ((query) => query),
@@ -124,17 +139,28 @@ export function createSearchRestHandler(
     vary: 'Accept, Accept-Language',
     ...extra,
   });
-  const problem = (status: number, title: string, detail: string) =>
-    new Response(JSON.stringify({ status, title, detail }), {
-      status,
-      headers: headers({
-        'content-type': PROBLEM,
-        'content-language': 'en',
-      }),
-    });
 
   return async (request: Request): Promise<Response> => {
     const url = new URL(request.url);
+    const base = `${(baseUrl ?? url).origin}${prefix}`;
+    // Problem Details, typed by a URI under the API that names the kind of
+    // problem: its title in kebab case, such as `/v1/problems/not-found`.
+    const problem = (status: number, title: string, detail: string) =>
+      new Response(
+        JSON.stringify({
+          type: `${base}/problems/${title.toLowerCase().replaceAll(' ', '-')}`,
+          status,
+          title,
+          detail,
+        }),
+        {
+          status,
+          headers: headers({
+            'content-type': PROBLEM,
+            'content-language': 'en',
+          }),
+        },
+      );
     if (request.method === 'OPTIONS') {
       return new Response(null, {
         status: 204,
@@ -165,7 +191,6 @@ export function createSearchRestHandler(
       );
     }
 
-    const base = `${(baseUrl ?? url).origin}${prefix}`;
     try {
       const mediaType = negotiateMediaType(
         request.headers.get('accept'),
@@ -197,8 +222,10 @@ export function createSearchRestHandler(
         schema,
         language,
         entityUri: (iri) => `${base}/entities/${encodeURIComponent(iri)}`,
+        links: [],
       };
       const resource = await route.resource(scope, url.searchParams);
+      await confirmLinks(api, scope.links, language);
       return respond(
         request,
         JSON.stringify(resource),

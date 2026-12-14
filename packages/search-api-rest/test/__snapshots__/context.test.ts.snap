@@ -87,6 +87,7 @@ exports[`the context > is generated from the schema 1`] = `
     "collections": "https://docs.nde.nl/integration-layer-api/rest/v1/vocab#collections",
     "count": "https://docs.nde.nl/integration-layer-api/rest/v1/vocab#count",
     "dimension": "https://docs.nde.nl/integration-layer-api/rest/v1/vocab#dimension",
+    "estimatedTotalItems": "https://docs.nde.nl/integration-layer-api/rest/v1/vocab#estimatedTotalItems",
     "facets": "https://docs.nde.nl/integration-layer-api/rest/v1/vocab#facets",
     "first": "https://www.w3.org/ns/activitystreams#first",
     "id": "@id",

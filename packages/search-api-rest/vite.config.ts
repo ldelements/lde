@@ -12,9 +12,9 @@ export default mergeConfig(
         exclude: ['test/fixtures.ts'],
         thresholds: {
           functions: 100,
-          lines: 97.58,
-          branches: 89.91,
-          statements: 97.48,
+          lines: 97.82,
+          branches: 91.77,
+          statements: 97.95,
         },
       },
     },
