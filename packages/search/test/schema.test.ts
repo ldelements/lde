@@ -12,6 +12,7 @@ import {
   filterableFields,
   inlineFramingDepth,
   irAlias,
+  propertyIriOf,
   isAbsoluteIri,
   isDatePrecision,
   isoToUnixSeconds,
@@ -949,6 +950,90 @@ describe('validateSearchType', () => {
     ).toEqual([{ field: 'status', reason: 'derive-with-path' }]);
   });
 
+  it('leaves an iri optional, also where no path names the property', () => {
+    expect(
+      validateSearchType(
+        typeWith(
+          { name: 'status', kind: 'keyword', output: true, derive: () => 'x' },
+          { name: 'source', kind: 'keyword', output: true, from: 'dataset' },
+          {
+            name: 'creatorName',
+            kind: 'keyword',
+            output: true,
+            path: '<https://schema.org/creator>/<https://schema.org/name>',
+          },
+          {
+            name: 'creatorNameMapped',
+            kind: 'keyword',
+            output: true,
+            path: '<https://schema.org/creator>/<https://schema.org/name>',
+            iri: 'https://example.org/vocab#creatorName',
+          },
+        ),
+      ),
+    ).toEqual([]);
+  });
+
+  it('refuses an iri beside a path, and one that is not absolute', () => {
+    expect(
+      validateSearchType(
+        typeWith(
+          {
+            name: 'title',
+            kind: 'keyword',
+            output: true,
+            path: 'https://schema.org/name',
+            iri: 'https://schema.org/name',
+          },
+          {
+            name: 'status',
+            kind: 'keyword',
+            output: true,
+            derive: () => 'x',
+            iri: 'status',
+          },
+          {
+            name: 'rank',
+            kind: 'integer',
+            output: true,
+            derive: () => 1,
+            iri: 'https://example.org/vocab#rank',
+          },
+        ),
+      ),
+    ).toEqual([
+      { field: 'title', reason: 'iri-with-path' },
+      { field: 'status', reason: 'invalid-iri' },
+    ]);
+  });
+
+  it('names the property a field serves: its iri, else its single path property', () => {
+    expect(
+      [
+        { name: 'a', kind: 'keyword', path: '<https://schema.org/name>' },
+        { name: 'b', kind: 'keyword', path: 'https://schema.org/name' },
+        {
+          name: 'c',
+          kind: 'keyword',
+          path: '<https://a.org/x>/<https://a.org/y>',
+        },
+        {
+          name: 'd',
+          kind: 'keyword',
+          derive: () => 'x',
+          iri: 'https://a.org/d',
+        },
+        { name: 'e', kind: 'keyword', derive: () => 'x' },
+      ].map((field) => propertyIriOf(field as SearchField)),
+    ).toEqual([
+      'https://schema.org/name',
+      'https://schema.org/name',
+      undefined,
+      'https://a.org/d',
+      undefined,
+    ]);
+  });
+
   it('accepts a reference declared over the indexed dataset', () => {
     expect(
       validateSearchType(
@@ -957,6 +1042,7 @@ describe('validateSearchType', () => {
           kind: 'reference',
           from: 'dataset',
           output: true,
+          iri: 'http://www.w3.org/ns/prov#wasDerivedFrom',
           filterable: true,
           facetable: true,
           ref: { strategy: 'lookup', target: 'Dataset' },
@@ -1018,6 +1104,7 @@ describe('validateSearchType', () => {
           kind: 'reference',
           from: 'dataset',
           output: true,
+          iri: 'http://www.w3.org/ns/prov#wasDerivedFrom',
           ref: { typeName: 'Dataset', strategy: 'inline' },
         }),
       ),
@@ -1767,14 +1854,13 @@ describe('searchSchema validation', () => {
             },
           );
 
-      expect(withLabel({ derive: () => 'x' })).toThrow(
+      const derived = { derive: () => 'x', iri: 'https://schema.org/name' };
+      expect(withLabel(derived)).toThrow(
         /“Dataset.theme” is searchable, so its label source “Term” must read its label field “name” from a path/,
       );
       expect(withLabel({ path: '<https://schema.org/name>' })).not.toThrow();
       // A derived reference reads no referent, so it needs no label path.
-      expect(
-        withLabel({ derive: () => 'x' }, { derive: () => 'urn:x' }),
-      ).not.toThrow();
+      expect(withLabel(derived, { derive: () => 'urn:x' })).not.toThrow();
     });
 
     it('rejects a label source whose declared label field is missing, naming it', () => {

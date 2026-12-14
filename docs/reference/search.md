@@ -1124,6 +1124,45 @@ The declaration is the only place to say so. The module a served API mounts is
 plain data, and there is no hook to annotate the built schema afterwards – so the
 sentence written here is the one that reaches the reader.
 
+### Naming the property a field serves
+
+A surface that serves linked data, such as the
+[REST API](./search-api-rest), maps every served field to an RDF property. A
+field whose `path` is a single property IRI names it already. A field that
+reads no single property – a `derive`, a `from`, or a property path such as
+`<a>/<b>` – can declare that IRI as `iri`:
+
+```ts
+{
+  name: 'hasImage',
+  kind: 'boolean',
+  iri: 'https://example.org/vocab#hasImage',
+  output: true,
+  derive: (document) => document.media !== undefined,
+}
+```
+
+`iri` is optional: GraphQL doesn’t need it, and the REST API refuses at boot
+a served field that has no property either way. `searchSchema` refuses `iri`
+beside a path that already names a property, and a value that is not an
+absolute IRI. `propertyIriOf` (on `@lde/search/adapter`) returns the IRI a
+field serves either way.
+
+### Labelling a type
+
+A type may carry a localized `label`, keyed by language, for a surface to name
+it by: the REST API names a collection after it, and GraphQL describes the type
+with it.
+
+```ts
+defineSearchType({
+  name: 'CreativeWork',
+  class: 'https://schema.org/CreativeWork',
+  label: { nl: 'Werken', en: 'Works' },
+  fields: [/* … */],
+});
+```
+
 ### Deprecating a field
 
 Renaming or removing a field breaks every client that asks for it, in the same
@@ -1634,6 +1673,7 @@ const PERSON = defineSearchType({
       name: 'dataset',
       kind: 'reference',
       from: 'dataset',
+      iri: 'http://www.w3.org/ns/prov#wasDerivedFrom',
       output: true,
       filterable: true,
       facetable: true,
@@ -1657,6 +1697,7 @@ merely points back at the containing dataset, say:
   kind: 'reference',
   array: true,
   output: true,
+  iri: 'https://schema.org/isPartOf',
   ref: { strategy: 'lookup', target: 'CreativeWork' },
   // `partOfRaw` is an internal field over schema:isPartOf
   derive: (document, context) =>

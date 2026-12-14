@@ -133,6 +133,20 @@ export interface SearchFieldBase {
   /** Framed-IR predicate IRI to project from. Omit for a field populated by
    *  {@link SearchFieldBase.derive} (or outside the projection entirely). */
   readonly path?: string;
+  /**
+   * The property IRI this field’s values are statements of, for a field that
+   * reads no predicate: one with a {@link SearchFieldBase.derive derive} or a
+   * {@link KeywordField.from from} instead of a `path`. A surface that serves
+   * linked data maps the field’s name to it – the REST surface’s JSON-LD
+   * context does – so every term in a response is a property, not a bare
+   * key. Use a property from an existing vocabulary where one fits, or one
+   * from the API’s own.
+   *
+   * Optional: a surface that needs a property for every field it serves
+   * checks that itself. Refused beside a `path` that is one IRI, which
+   * already says it ({@link validateSearchType}, {@link propertyIriOf}).
+   */
+  readonly iri?: string;
   /** Multi-valued: the field stores a list. Single-valued (the default) stores
    *  the FIRST value the graph carries, whatever their number – for every kind
    *  alike – so one declaration cannot mean a list to the projection and a
@@ -694,6 +708,14 @@ export interface SearchTypeBase {
    *  than derived from the `class` IRI, so re-modelling the vocabulary cannot
    *  silently rename the public contract. */
   readonly name: string;
+  /**
+   * What a reader calls this type’s documents, per language – `{ nl:
+   * 'Begrippen', en: 'Concepts' }`. An API surface shows it where it names the
+   * type for people: the REST surface as the `name` of the type’s collection,
+   * in the response language, the GraphQL surface as the type’s description.
+   * Unset, a surface falls back to {@link name}.
+   */
+  readonly label?: Readonly<Record<string, string>>;
   /** The `name` of this type’s display field, when it serves as a
    *  {@link ReferenceField.labelSource} – the word the API surfaces a resolved
    *  label under. Defaults to `label`; declare another (e.g. `name`, for a
@@ -2385,6 +2407,8 @@ export interface SearchTypeIssue {
     | 'searchable-not-allowed'
     | 'transform-not-allowed'
     | 'derive-with-path'
+    | 'iri-with-path'
+    | 'invalid-iri'
     | 'from-not-allowed'
     | 'from-with-path'
     | 'from-with-derive'
@@ -2815,6 +2839,16 @@ export function validateSearchType(
     }
     if (field.derive !== undefined && field.path !== undefined) {
       issue('derive-with-path');
+    }
+    if (field.iri !== undefined) {
+      if (
+        field.path !== undefined &&
+        singlePropertyOf(field.path) !== undefined
+      ) {
+        issue('iri-with-path');
+      } else if (typeof field.iri !== 'string' || !isAbsoluteIri(field.iri)) {
+        issue('invalid-iri');
+      }
     }
     if (
       field.kind === 'reference' &&
@@ -3802,6 +3836,27 @@ function storedBound(
     return {};
   }
   return { [name]: name === 'min' ? stored.seconds : lastSecondOf(stored) + 1 };
+}
+
+/**
+ * The property IRI a field’s values are statements of: its declared
+ * {@link SearchFieldBase.iri}, else the one property its `path` names. A field
+ * populated outside the projection, declaring neither, has none.
+ */
+export function propertyIriOf(field: SearchField): string | undefined {
+  return (
+    field.iri ??
+    (field.path === undefined ? undefined : singlePropertyOf(field.path))
+  );
+}
+
+/** The IRI a `path` consists of, when it is one property – `<iri>`, or the
+ *  bare IRI – rather than a property path (`<a>/<b>`, `^<a>`, `<a>|<b>`). */
+function singlePropertyOf(path: string): string | undefined {
+  const trimmed = path.trim();
+  const bracketed = /^<([^<>\s]*)>$/.exec(trimmed);
+  const iri = bracketed === null ? trimmed : bracketed[1];
+  return isAbsoluteIri(iri) && !/[<>|^\s]/.test(iri) ? iri : undefined;
 }
 
 /**
