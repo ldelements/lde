@@ -1,5 +1,5 @@
 import { fileURLToPath } from 'node:url';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createSearchApiServer, type SearchApiServer } from '../src/server.js';
 import type { ServerConfig } from '../src/config.js';
 
@@ -8,6 +8,8 @@ const config: ServerConfig = {
     new URL('./fixtures/search-schema.mjs', import.meta.url),
   ),
   port: 0,
+  surfaces: ['graphql', 'rest'],
+  restApiVersion: '1.0.0',
   graphqlEndpoint: '/graphql',
   playground: true,
   // The engine is constructed but never searched in these tests, so the
@@ -79,6 +81,72 @@ describe('createSearchApiServer', () => {
     await boot();
     const response = await fetch(`${baseUrl}/nope`);
     expect(response.status).toBe(404);
+  });
+
+  it('serves REST beside GraphQL', async () => {
+    await boot();
+    const response = await fetch(`${baseUrl}/v1/collections`);
+    expect(response.status).toBe(200);
+    expect(response.headers.get('api-version')).toBe('1.0.0');
+    expect(await response.json()).toMatchObject({
+      id: `${baseUrl}/v1/collections`,
+      items: [{ id: `${baseUrl}/v1/collections/datasets`, name: 'Dataset' }],
+    });
+  });
+
+  it('applies the type’s queryDefaults to REST queries, in the response language', async () => {
+    await boot();
+    // The engine points nowhere, so the search itself fails after the policy ran.
+    const logged = vi.spyOn(console, 'error').mockReturnValue(undefined);
+    const response = await fetch(`${baseUrl}/v1/collections/datasets`, {
+      headers: { 'accept-language': 'en' },
+    });
+    expect(response.status).toBe(500);
+    await response.body?.cancel();
+    expect(
+      (globalThis as { lastQueryDefaults?: unknown }).lastQueryDefaults,
+    ).toEqual({ locale: 'en', acceptLanguage: ['en'] });
+    logged.mockRestore();
+  });
+
+  it('builds REST ids from the public URL', async () => {
+    await boot({ publicUrl: 'https://search.example.org' });
+    const response = await fetch(`${baseUrl}/v1`);
+    expect((await response.json()).id).toBe('https://search.example.org/v1');
+  });
+
+  it('keeps an encoded slash inside its path segment', async () => {
+    await boot();
+    const response = await fetch(
+      `${baseUrl}/v1/collections/datasets/facets/a%2Fb`,
+    );
+    expect(response.status).toBe(404);
+    expect((await response.json()).detail).toBe(
+      'Collection “datasets” has no facet “a/b”.',
+    );
+  });
+
+  it('serves GraphQL alone when REST is switched off', async () => {
+    await boot({ surfaces: ['graphql'] });
+    expect((await fetch(`${baseUrl}/v1/collections`)).status).toBe(404);
+    expect((await fetch(`${baseUrl}/graphql?sdl`)).status).toBe(200);
+  });
+
+  it('serves REST under the public URL’s path', async () => {
+    await boot({
+      surfaces: ['rest'],
+      publicUrl: 'https://example.org/search/',
+    });
+    const root = await fetch(baseUrl, { redirect: 'manual' });
+    expect(root.headers.get('location')).toBe(`${baseUrl}/search/v1`);
+    expect((await fetch(`${baseUrl}/search/v1`)).status).toBe(200);
+  });
+
+  it('serves REST alone, redirecting the root to it', async () => {
+    await boot({ surfaces: ['rest'] });
+    expect((await fetch(`${baseUrl}/graphql?sdl`)).status).toBe(404);
+    const root = await fetch(baseUrl, { redirect: 'manual' });
+    expect(root.headers.get('location')).toBe(`${baseUrl}/v1`);
   });
 
   it('serves a custom endpoint path', async () => {

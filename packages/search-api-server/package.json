@@ -1,7 +1,7 @@
 {
   "name": "@lde/search-api-server",
   "version": "0.64.0",
-  "description": "The served @lde/search API as a bootable process and prebuilt Docker image: loads a mounted schema-declaration module and Typesense connection details from the environment, then serves /graphql (execution, playground, SDL) plus /health over node:http. The composition layer that binds the engine-agnostic @lde/search-api-graphql handler to @lde/search-typesense – for turnkey, non-JS and ops-driven deployments.",
+  "description": "The served @lde/search API as a bootable process and prebuilt Docker image: loads a mounted schema-declaration module and Typesense connection details from the environment, then serves /graphql (execution, playground, SDL), the REST API under /v1 and /health over node:http. The composition layer that binds the engine-agnostic @lde/search-api-graphql and @lde/search-api-rest handlers to @lde/search-typesense – for turnkey, non-JS and ops-driven deployments.",
   "repository": {
     "url": "git+https://github.com/ldelements/lde.git",
     "directory": "packages/search-api-server"
@@ -30,6 +30,7 @@
   "dependencies": {
     "@lde/search": "^0.53.0",
     "@lde/search-api-graphql": "^0.58.0",
+    "@lde/search-api-rest": "^0.0.0",
     "@lde/search-typesense": "^0.73.0",
     "@whatwg-node/server": "^0.13.3",
     "tslib": "^2.9.1",

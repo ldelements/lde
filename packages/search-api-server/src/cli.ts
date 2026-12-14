@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { readFileSync } from 'node:fs';
+import { restApiRoot } from '@lde/search-api-rest';
 import { configFromEnvironment } from './config.js';
 import { createSearchApiServer } from './server.js';
 
@@ -11,8 +12,19 @@ try {
   const config = configFromEnvironment(process.env);
   const server = await createSearchApiServer(config);
   const port = await server.start();
+  const served = [
+    ...(config.surfaces.includes('graphql') ? [config.graphqlEndpoint] : []),
+    ...(config.surfaces.includes('rest')
+      ? [
+          restApiRoot({
+            apiVersion: config.restApiVersion,
+            baseUrl: config.publicUrl,
+          }),
+        ]
+      : []),
+  ];
   console.info(
-    `@lde/search-api-server ${version} serving ${config.graphqlEndpoint} on port ${port}.`,
+    `@lde/search-api-server ${version} serving ${served.join(' and ')} on port ${port}.`,
   );
   const shutdown = (signal: string): void => {
     console.info(`Received ${signal}; shutting down.`);
