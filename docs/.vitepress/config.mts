@@ -57,6 +57,7 @@ const packageGroups: Record<string, string[]> = {
     'docgen',
     'search',
     'search-api-graphql',
+    'search-api-rest',
     'search-api-server',
     'search-indexer',
     'search-pipeline',

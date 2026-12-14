@@ -1,0 +1,114 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`the context > is generated from the schema 1`] = `
+{
+  "@context": {
+    "@version": 1.1,
+    "Api": "https://docs.nde.nl/integration-layer-api/rest/v1/vocab#Api",
+    "Collection": "https://www.w3.org/ns/activitystreams#Collection",
+    "CreativeWork": {
+      "@context": {
+        "creator": {
+          "@id": "https://schema.org/creator",
+          "@type": "@id",
+        },
+        "dateCreated": {
+          "@id": "https://schema.org/dateCreated",
+        },
+        "description": {
+          "@context": {
+            "language": "@language",
+            "value": "@value",
+          },
+          "@id": "https://schema.org/description",
+        },
+        "hasImage": {
+          "@id": "https://example.org/vocab#hasImage",
+        },
+        "keyword": {
+          "@id": "https://schema.org/keywords",
+        },
+        "media": {
+          "@context": {
+            "caption": {
+              "@context": {
+                "language": "@language",
+                "value": "@value",
+              },
+              "@id": "https://schema.org/caption",
+            },
+            "contentUrl": {
+              "@id": "https://schema.org/contentUrl",
+            },
+          },
+          "@id": "https://schema.org/associatedMedia",
+        },
+        "name": {
+          "@id": "https://schema.org/name",
+        },
+        "sameAs": {
+          "@id": "https://schema.org/sameAs",
+          "@type": "@id",
+        },
+        "width": {
+          "@id": "https://schema.org/width",
+        },
+      },
+      "@id": "https://schema.org/CreativeWork",
+    },
+    "CuratedCollection": "https://docs.nde.nl/integration-layer-api/rest/v1/vocab#CuratedCollection",
+    "FacetBooleanValue": "https://docs.nde.nl/integration-layer-api/rest/v1/vocab#FacetBooleanValue",
+    "FacetCollection": "https://docs.nde.nl/integration-layer-api/rest/v1/vocab#FacetCollection",
+    "FacetDateRangeValue": "https://docs.nde.nl/integration-layer-api/rest/v1/vocab#FacetDateRangeValue",
+    "FacetItem": "https://docs.nde.nl/integration-layer-api/rest/v1/vocab#FacetItem",
+    "FacetNumberRangeValue": "https://docs.nde.nl/integration-layer-api/rest/v1/vocab#FacetNumberRangeValue",
+    "FacetValue": "https://docs.nde.nl/integration-layer-api/rest/v1/vocab#FacetValue",
+    "Page": "https://www.w3.org/ns/activitystreams#CollectionPage",
+    "Person": {
+      "@context": {
+        "label": {
+          "@context": {
+            "language": "@language",
+            "value": "@value",
+          },
+          "@id": "https://schema.org/name",
+        },
+      },
+      "@id": "https://schema.org/Person",
+    },
+    "availableLanguages": {
+      "@id": "https://docs.nde.nl/integration-layer-api/rest/v1/vocab#availableLanguages",
+    },
+    "belongsTo": "https://docs.nde.nl/integration-layer-api/rest/v1/vocab#belongsTo",
+    "capabilities": {
+      "@id": "https://docs.nde.nl/integration-layer-api/rest/v1/vocab#capabilities",
+      "@type": "@id",
+    },
+    "collections": "https://docs.nde.nl/integration-layer-api/rest/v1/vocab#collections",
+    "count": "https://docs.nde.nl/integration-layer-api/rest/v1/vocab#count",
+    "dimension": "https://docs.nde.nl/integration-layer-api/rest/v1/vocab#dimension",
+    "facets": "https://docs.nde.nl/integration-layer-api/rest/v1/vocab#facets",
+    "first": "https://www.w3.org/ns/activitystreams#first",
+    "id": "@id",
+    "items": {
+      "@container": "@list",
+      "@id": "https://www.w3.org/ns/activitystreams#items",
+    },
+    "last": "https://www.w3.org/ns/activitystreams#last",
+    "max": "https://docs.nde.nl/integration-layer-api/rest/v1/vocab#max",
+    "min": "https://docs.nde.nl/integration-layer-api/rest/v1/vocab#min",
+    "name": "https://www.w3.org/ns/activitystreams#name",
+    "next": "https://www.w3.org/ns/activitystreams#next",
+    "pageUriTemplate": "https://docs.nde.nl/integration-layer-api/rest/v1/vocab#pageUriTemplate",
+    "partOf": "https://www.w3.org/ns/activitystreams#partOf",
+    "prev": "https://www.w3.org/ns/activitystreams#prev",
+    "sourceId": {
+      "@id": "http://www.w3.org/2002/07/owl#sameAs",
+      "@type": "@id",
+    },
+    "totalItems": "https://www.w3.org/ns/activitystreams#totalItems",
+    "type": "@type",
+    "value": "https://docs.nde.nl/integration-layer-api/rest/v1/vocab#value",
+  },
+}
+`;

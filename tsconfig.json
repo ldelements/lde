@@ -121,6 +121,9 @@
     },
     {
       "path": "./packages/iiif-change-discovery-client"
+    },
+    {
+      "path": "./packages/search-api-rest"
     }
   ],
   "compilerOptions": {
