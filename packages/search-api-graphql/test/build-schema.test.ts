@@ -201,6 +201,24 @@ async function run(
 }
 
 describe('buildGraphQLSchema', () => {
+  it('describes a type by its label, naming each language', () => {
+    const labelled = (label: Record<string, string>) =>
+      buildGraphQLSchema(
+        searchSchema({
+          name: 'Concept',
+          class: 'https://example.org/Concept',
+          label,
+          fields: [],
+        }),
+      ).getType('Concept')?.description;
+
+    expect(labelled({ en: 'Concepts' })).toBe('Concepts');
+    expect(labelled({ nl: 'Begrippen', en: 'Concepts' })).toBe(
+      'nl: Begrippen; en: Concepts',
+    );
+    expect(labelled({})).toBeUndefined();
+  });
+
   it('resolves a query, mapping the result to the typed output', async () => {
     const { engine, received } = fakeEngine(canned);
     const result = await run(

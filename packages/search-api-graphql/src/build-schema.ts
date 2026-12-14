@@ -1765,6 +1765,7 @@ export function buildGraphQLSchema(
 
     const outputType = new GraphQLObjectType({
       name: typeName,
+      description: typeDescription(searchType),
       fields: () => {
         const fields: Record<
           string,
@@ -2838,4 +2839,17 @@ function disjunction(names: readonly string[]): string {
   return names.length > 1
     ? `${names.slice(0, -1).join(', ')} or ${names[names.length - 1]}`
     : names.join('');
+}
+
+/**
+ * A Root Type’s description: its {@link SearchType.label}, which says what a
+ * reader calls its documents. GraphQL descriptions take one string, so a label
+ * in several languages names each: `en: Concepts; nl: Begrippen`.
+ */
+function typeDescription(searchType: RootType): string | undefined {
+  const entries = Object.entries(searchType.label ?? {});
+  if (entries.length <= 1) {
+    return entries[0]?.[1];
+  }
+  return entries.map(([language, label]) => `${language}: ${label}`).join('; ');
 }
