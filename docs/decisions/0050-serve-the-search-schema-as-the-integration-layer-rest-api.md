@@ -38,9 +38,10 @@ from starting.
   control.
 - **Ids are built from a configured `baseUrl`**, never from the request’s
   `Host` header, which a client controls.
-- **A request runs at most `maxSearches` engine searches** (10 by default),
-  like GraphQL’s cap. Link confirmation stops when they run out, and the
-  links it couldn’t confirm lose their `id`.
+- **Link confirmation runs at most `maxLinkSearches` searches per request**
+  (10 by default), because the number of links grows with the page size a
+  client asks for. Links left unconfirmed lose their `id`. A resource’s own
+  searches aren’t capped: their number is fixed by the schema.
 - **The context is generated from the schema when the handler is built, and
   served at `/v1/context.json`.** Not at build time through a CLI: the schema
   module is loaded at boot anyway, and an artifact could drift from it. A schema

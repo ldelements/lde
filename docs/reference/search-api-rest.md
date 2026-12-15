@@ -30,16 +30,16 @@ const rest = createSearchRestHandler({
 const response = await rest(new Request('https://search.example.org/v1'));
 ```
 
-| Option          | Default        | Meaning                                                                                                                                           |
-| --------------- | -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `engine`        | **required**   | The engine to search; its `schema` is the one served                                                                                              |
-| `apiVersion`    | **required**   | The full version, `MAJOR.MINOR.PATCH`, sent as `API-Version`; the major version is the path prefix (`/v1`)                                        |
-| `baseUrl`       | **required**   | The public URL every resource `id` is built from; its path is a prefix to the version, so `…/search` serves `/search/v1`                          |
-| `maxPageSize`   | `100`          | The largest `size` a collection page takes                                                                                                        |
-| `maxFacetLimit` | `100`          | The largest `size` a facet collection takes                                                                                                       |
-| `maxSearches`   | `10`           | The most engine searches one request runs, link confirmation included; at least the number of Root Types, its default when there are more than 10 |
-| `booleanLabels` | Yes/No, Ja/Nee | The names of a boolean facet’s values, by language: `{ en: { true: 'Yes', false: 'No' } }`; otherwise `true` and `false`                          |
-| `types`         | –              | Per-type `queryDefaults`: a function from the built query to the one the engine runs, as in GraphQL                                               |
+| Option            | Default        | Meaning                                                                                                                  |
+| ----------------- | -------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `engine`          | **required**   | The engine to search; its `schema` is the one served                                                                     |
+| `apiVersion`      | **required**   | The full version, `MAJOR.MINOR.PATCH`, sent as `API-Version`; the major version is the path prefix (`/v1`)               |
+| `baseUrl`         | **required**   | The public URL every resource `id` is built from; its path is a prefix to the version, so `…/search` serves `/search/v1` |
+| `maxPageSize`     | `100`          | The largest `size` a collection page takes                                                                               |
+| `maxFacetLimit`   | `100`          | The largest `size` a facet collection takes                                                                              |
+| `maxLinkSearches` | `10`           | The most searches one request runs to confirm its links, in batches of 100 IRIs per linked type                          |
+| `booleanLabels`   | Yes/No, Ja/Nee | The names of a boolean facet’s values, by language: `{ en: { true: 'Yes', false: 'No' } }`; otherwise `true` and `false` |
+| `types`           | –              | Per-type `queryDefaults`: a function from the built query to the one the engine runs, as in GraphQL                      |
 
 The handler is built once, at startup: it generates the context and refuses
 a schema it cannot serve as linked data (see [Fields as RDF](#fields-as-rdf)).
@@ -119,8 +119,8 @@ field follows under its own name:
   entity: each response asks every referenced Root Type once, in batches of
   100 IRIs and through the type’s `queryDefaults`, which of its referents it
   holds. An unindexed referent keeps its `sourceId`, and its IRI as `name`
-  where it has no label. When the request has used up `maxSearches`, the
-  links it could not confirm lose their `id` too. An **inline** reference is a nested object; an
+  where it has no label. Confirmation runs at most `maxLinkSearches`
+  searches; links left unconfirmed lose their `id` too. An **inline** reference is a nested object; an
   **`idOnly`** one the IRI.
 - **A boolean** the document lacks is `false`; **a date** keeps its precision
   (`1642`, `1642-06`, `1642-06-01`).

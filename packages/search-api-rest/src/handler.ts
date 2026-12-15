@@ -63,14 +63,12 @@ export interface SearchRestHandlerOptions {
   /** The most values a facet collection serves (`size`). @default 100 */
   readonly maxFacetLimit?: number;
   /**
-   * The most engine searches one request may run: the resource’s own – one
-   * per Root Type for an entity, whose IRI names no type – then those that
-   * confirm the response’s links, in batches of 100 IRIs per linked type. A
-   * link left unconfirmed when the searches run out loses its `id`. At least
-   * the number of Root Types. @default 10, or the number of Root Types when
-   * that is more
+   * The most engine searches one request runs to confirm its links, in
+   * batches of 100 IRIs per linked type. A link left unconfirmed when they
+   * run out loses its `id`. The resource’s own searches don’t count: their
+   * number is fixed by the schema, not by the request. @default 10
    */
-  readonly maxSearches?: number;
+  readonly maxLinkSearches?: number;
   /**
    * The names of a boolean facet’s values, by language tag: `{ en: { true:
    * 'Yes', false: 'No' } }`. A response language without labels names them
@@ -132,19 +130,16 @@ export function createSearchRestHandler(
     languages: supportedLanguages(schema),
     maxPageSize: positive('maxPageSize', options.maxPageSize ?? 100),
     maxFacetLimit: positive('maxFacetLimit', options.maxFacetLimit ?? 100),
-    maxSearches: atLeast(
-      'maxSearches',
-      options.maxSearches ?? Math.max(10, schema.size),
-      schema.size,
-      'the number of Root Types, which an entity lookup searches',
-    ),
+    maxLinkSearches: positive('maxLinkSearches', options.maxLinkSearches ?? 10),
     booleanLabels: options.booleanLabels ?? DEFAULT_BOOLEAN_LABELS,
     collections: collectionPaths(schema),
     queryDefaults: (searchType) =>
       options.types?.[searchType.name]?.queryDefaults ?? ((query) => query),
   };
   const context = JSON.stringify(buildContext(schema));
-  let openApiDocument: string | undefined;
+  const openApiDocument = JSON.stringify(
+    buildOpenApi(api, options.apiVersion, base),
+  );
   const headers = (extra: Record<string, string> = {}) => ({
     'access-control-allow-origin': '*',
     'access-control-expose-headers': 'API-Version, Content-Language',
@@ -216,7 +211,7 @@ export function createSearchRestHandler(
         );
       }
       if ('body' in route) {
-        return respond(request, route.body(), mediaType, headers());
+        return respond(request, route.body, mediaType, headers());
       }
       const language = negotiateLanguage(
         request.headers.get('accept-language'),
@@ -235,7 +230,6 @@ export function createSearchRestHandler(
         language,
         entityUri: (iri) => `${base}/entities/${encodeURIComponent(iri)}`,
         links: [],
-        searches: { remaining: api.maxSearches },
       };
       const resource = await route.resource(scope, url.searchParams);
       await confirmLinks(api, scope);
@@ -271,15 +265,12 @@ export function createSearchRestHandler(
       return resource((scope) => apiRoot(api, scope));
     }
     if (first === 'context.json' && second === undefined) {
-      return { mediaTypes: [JSON_LD, JSON_TYPE], body: () => context };
+      return { mediaTypes: [JSON_LD, JSON_TYPE], body: context };
     }
     if (first === 'openapi.json' && second === undefined) {
       return {
         mediaTypes: [OPENAPI, JSON_TYPE],
-        body: () =>
-          (openApiDocument ??= JSON.stringify(
-            buildOpenApi(api, options.apiVersion, base),
-          )),
+        body: openApiDocument,
       };
     }
     if (first === 'entities' && second !== undefined && third === undefined) {
@@ -329,7 +320,7 @@ export function restApiRoot(
 /** One endpoint: the media types it serves, and either a fixed body or a
  *  resource built per request. */
 type Route = { readonly mediaTypes: readonly string[] } & (
-  | { readonly body: () => string }
+  | { readonly body: string }
   | {
       readonly resource: (scope: Scope, parameters: URLSearchParams) => unknown;
     }
@@ -394,19 +385,8 @@ function collectionPaths(schema: SearchSchema): Map<string, RootType> {
 }
 
 function positive(name: string, value: number): number {
-  return atLeast(name, value, 1);
-}
-
-function atLeast(
-  name: string,
-  value: number,
-  minimum: number,
-  reason?: string,
-): number {
-  if (!Number.isInteger(value) || value < minimum) {
-    throw new Error(
-      `${name} must be an integer of at least ${minimum}${reason === undefined ? '' : `, ${reason}`}; got ${value}.`,
-    );
+  if (!Number.isInteger(value) || value < 1) {
+    throw new Error(`${name} must be a positive integer; got ${value}.`);
   }
   return value;
 }

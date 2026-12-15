@@ -13,10 +13,11 @@ import {
   labelFieldNameOf,
   labelSourceNamesOf,
   nestedReferenceType,
+  outputFields,
   rootTypeNamed,
   unixSecondsToIso,
 } from '@lde/search/adapter';
-import { servedFields, SOURCE_TERM } from './context.js';
+import { SOURCE_TERM } from './context.js';
 import { isUntagged, servedLanguageOf } from './negotiation.js';
 
 /** What every representation in one response is rendered with. */
@@ -117,7 +118,7 @@ function fields(
   skipName = false,
 ): Node {
   const node: Node = {};
-  for (const field of servedFields(searchType)) {
+  for (const field of outputFields(searchType)) {
     if (skipName && field.name === 'name') {
       continue;
     }

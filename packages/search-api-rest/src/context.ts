@@ -81,23 +81,6 @@ const RESOURCE_PROPERTIES: Readonly<Record<string, unknown>> = {
  */
 const LANGUAGE_STRING_CONTEXT = { value: '@value', language: '@language' };
 
-/**
- * The fields of a type this API serves: its `output` fields. Each must name a
- * property ({@link propertyIriOf}) – {@link buildContext} refuses one that
- * does not, at boot.
- */
-export function servedFields(searchType: SearchType): readonly SearchField[] {
-  let served = servedFieldsByType.get(searchType);
-  if (served === undefined) {
-    served = outputFields(searchType);
-    servedFieldsByType.set(searchType, served);
-  }
-  return served;
-}
-
-/** Rendering asks for each document, so each type’s answer is kept. */
-const servedFieldsByType = new WeakMap<SearchType, readonly SearchField[]>();
-
 /** The JSON-LD context document every response names in `@context`. */
 export type JsonLdContext = { readonly '@context': Record<string, unknown> };
 
@@ -162,7 +145,7 @@ function fieldTerms(
   path: readonly string[],
 ): Record<string, unknown> {
   const terms: Record<string, unknown> = {};
-  for (const field of servedFields(searchType)) {
+  for (const field of outputFields(searchType)) {
     if ((ENTITY_TERMS as readonly string[]).includes(field.name)) {
       throw new Error(
         `Field “${[...path, field.name].join('.')}” takes a term every entity carries; rename it.`,

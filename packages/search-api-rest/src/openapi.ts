@@ -3,8 +3,9 @@ import {
   facetsOf,
   labelSourceNamesOf,
   nestedReferenceType,
+  outputFields,
 } from '@lde/search/adapter';
-import { servedFields, SOURCE_TERM } from './context.js';
+import { SOURCE_TERM } from './context.js';
 import {
   DEFAULT_FACET_SIZE,
   DEFAULT_PAGE_SIZE,
@@ -248,7 +249,7 @@ function fieldProperties(
   schema: SearchSchema,
 ): Record<string, Schema> {
   return Object.fromEntries(
-    servedFields(searchType).map((field) => [
+    outputFields(searchType).map((field) => [
       field.name,
       {
         ...(field.array === true

@@ -49,8 +49,8 @@ export interface Api {
   readonly languages: readonly string[];
   readonly maxPageSize: number;
   readonly maxFacetLimit: number;
-  /** The most engine searches one request may run. */
-  readonly maxSearches: number;
+  /** The most searches one request runs to confirm its links. */
+  readonly maxLinkSearches: number;
   /** Labels of a boolean facet’s values, by language. */
   readonly booleanLabels: Readonly<
     Record<string, { readonly true: string; readonly false: string }>
@@ -68,9 +68,6 @@ export interface Scope extends Rendering {
   /** The versioned base URI every resource URI starts with, e.g.
    *  `https://example.org/v1`. */
   readonly base: string;
-  /** The engine searches this request may still run, out of
-   *  {@link Api.maxSearches}. */
-  readonly searches: { remaining: number };
 }
 
 /** The page size of a collection that names none. */
@@ -141,7 +138,7 @@ export async function collection(
   const pageUriTemplate = `${collectionId}${selection.size > 0 ? '{&page}' : '{?page}'}`;
 
   const offset = (page - 1) * size;
-  const result = await search(api, scope, searchType, {
+  const result = await search(api, searchType, {
     text,
     where: [],
     orderBy,
@@ -306,7 +303,7 @@ export async function facetCollection(
   // A closed facet is fetched whole, to be ordered and cut here; an open
   // one is capped by the engine, by count.
   const fetched = closed ? api.maxFacetLimit : size;
-  const result = await search(api, scope, searchType, {
+  const result = await search(api, searchType, {
     where: [],
     orderBy: [],
     limit: 0,
@@ -358,7 +355,7 @@ export async function entityResource(
   const types = [...api.collections.values()];
   const results = await Promise.all(
     types.map((searchType) =>
-      search(api, scope, searchType, {
+      search(api, searchType, {
         where: [filterOn({ field: ID_FIELD, in: [iri] })],
         orderBy: [],
         limit: 1,
@@ -388,11 +385,12 @@ export async function entityResource(
  * Drop the `id` of every link whose entity the API does not serve, so each
  * `id` a response holds dereferences. Asks each linked Root Type once, for
  * the IRIs of the response in batches, through the type’s policy – exactly
- * what the entity endpoint would answer. Stops asking when the request has
- * used up its searches ({@link Api.maxSearches}): a link it could not
- * confirm loses its `id` too.
+ * what the entity endpoint would answer. Runs at most
+ * {@link Api.maxLinkSearches}, since the number of links grows with the
+ * page a client asks for: a link left unconfirmed loses its `id` too.
  */
 export async function confirmLinks(api: Api, scope: Scope): Promise<void> {
+  let remaining = api.maxLinkSearches;
   const byType = new Map<RootType, Link[]>();
   for (const link of scope.links) {
     const typeLinks = byType.get(link.type);
@@ -405,11 +403,12 @@ export async function confirmLinks(api: Api, scope: Scope): Promise<void> {
       const found = new Set<string>();
       for (
         let start = 0;
-        start < iris.length && scope.searches.remaining > 0;
+        start < iris.length && remaining > 0;
         start += LINK_BATCH
       ) {
+        remaining--;
         const batch = iris.slice(start, start + LINK_BATCH);
-        const result = await search(api, scope, type, {
+        const result = await search(api, type, {
           where: [filterOn({ field: ID_FIELD, in: batch })],
           orderBy: [],
           limit: batch.length,
@@ -651,16 +650,7 @@ function withQuery(uri: string, query: URLSearchParams): string {
  * the page it asked for and the facets it counts. A policy may narrow and
  * order, never move the page a URI names.
  */
-function search(
-  api: Api,
-  scope: Scope,
-  searchType: RootType,
-  query: SearchQuery,
-) {
-  if (scope.searches.remaining <= 0) {
-    throw new Error(`The request ran out of its ${api.maxSearches} searches.`);
-  }
-  scope.searches.remaining--;
+function search(api: Api, searchType: RootType, query: SearchQuery) {
   const { limit, offset, facets, facetLimits, facetQueries } = query;
   return api.engine.search(searchType, {
     ...api.queryDefaults(searchType)(query),

@@ -184,40 +184,34 @@ describe('an entity', () => {
   });
 
   it('drops the id of a link it has no searches left to confirm', async () => {
-    const UNLABELLED = 'https://id.example.org/people/unlabelled';
-    const hits = {
-      CreativeWork: [
-        { id: NIGHT_WATCH, document: { creator: [{ id: UNLABELLED }] } },
-      ],
-      Person: [{ id: UNLABELLED, document: {} }],
-    };
-    const types = schema.size;
-    // Every search goes to finding the entity, one per Root Type.
-    const { get, queries } = api({ maxSearches: types }, hits);
+    // 101 referents: two batches of IRIs, one more than one search may confirm.
+    const people = Array.from(
+      { length: 101 },
+      (_, index) => `https://id.example.org/people/${index}`,
+    );
+    const { get, queries } = api(
+      { maxLinkSearches: 1 },
+      {
+        CreativeWork: [
+          {
+            id: NIGHT_WATCH,
+            document: { creator: people.map((id) => ({ id })) },
+          },
+        ],
+        Person: people.map((id) => ({ id, document: {} })),
+      },
+    );
     const body = await (await get(NIGHT_WATCH_PATH)).json();
-    expect(body.creator[0].id).toBeUndefined();
-    expect(body.creator[0].sourceId).toBe(UNLABELLED);
-    expect(queries).toHaveLength(types);
+    expect(body.creator[0].id).toBe(entityUri(people[0]!));
+    expect(body.creator[100].id).toBeUndefined();
+    expect(body.creator[100].sourceId).toBe(people[100]);
+    // One search finds the entity per type; one confirms links.
+    expect(queries).toHaveLength(schema.size + 1);
   });
 
-  it('allows at least one search per Root Type by default', () => {
-    const many = Array.from({ length: 11 }, (_, index) => ({
-      name: `Thing${index}`,
-      class: `https://example.org/Thing${index}`,
-      fields: [],
-    }));
-    expect(() =>
-      createSearchRestHandler({
-        engine: stubEngine(searchSchema(...many)),
-        apiVersion: '1.0.0',
-        baseUrl: BASE,
-      }),
-    ).not.toThrow();
-  });
-
-  it('needs at least one search per Root Type, to find an entity', () => {
-    expect(() => api({ maxSearches: schema.size - 1 })).toThrow(
-      `maxSearches must be an integer of at least ${schema.size}, the number of Root Types, which an entity lookup searches; got ${schema.size - 1}.`,
+  it('needs at least one search to confirm links', () => {
+    expect(() => api({ maxLinkSearches: 0 })).toThrow(
+      'maxLinkSearches must be a positive integer; got 0.',
     );
   });
 
