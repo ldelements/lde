@@ -200,6 +200,21 @@ describe('an entity', () => {
     expect(queries).toHaveLength(types);
   });
 
+  it('allows at least one search per Root Type by default', () => {
+    const many = Array.from({ length: 11 }, (_, index) => ({
+      name: `Thing${index}`,
+      class: `https://example.org/Thing${index}`,
+      fields: [],
+    }));
+    expect(() =>
+      createSearchRestHandler({
+        engine: stubEngine(searchSchema(...many)),
+        apiVersion: '1.0.0',
+        baseUrl: BASE,
+      }),
+    ).not.toThrow();
+  });
+
   it('needs at least one search per Root Type, to find an entity', () => {
     expect(() => api({ maxSearches: schema.size - 1 })).toThrow(
       `maxSearches must be an integer of at least ${schema.size}, the number of Root Types, which an entity lookup searches; got ${schema.size - 1}.`,

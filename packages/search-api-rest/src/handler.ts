@@ -67,7 +67,8 @@ export interface SearchRestHandlerOptions {
    * per Root Type for an entity, whose IRI names no type – then those that
    * confirm the response’s links, in batches of 100 IRIs per linked type. A
    * link left unconfirmed when the searches run out loses its `id`. At least
-   * the number of Root Types. @default 10
+   * the number of Root Types. @default 10, or the number of Root Types when
+   * that is more
    */
   readonly maxSearches?: number;
   /**
@@ -133,7 +134,7 @@ export function createSearchRestHandler(
     maxFacetLimit: positive('maxFacetLimit', options.maxFacetLimit ?? 100),
     maxSearches: atLeast(
       'maxSearches',
-      options.maxSearches ?? 10,
+      options.maxSearches ?? Math.max(10, schema.size),
       schema.size,
       'the number of Root Types, which an entity lookup searches',
     ),
