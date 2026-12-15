@@ -30,16 +30,17 @@ const rest = createSearchRestHandler({
 const response = await rest(new Request('https://search.example.org/v1'));
 ```
 
-| Option            | Default        | Meaning                                                                                                                  |
-| ----------------- | -------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| `engine`          | **required**   | The engine to search; its `schema` is the one served                                                                     |
-| `apiVersion`      | **required**   | The full version, `MAJOR.MINOR.PATCH`, sent as `API-Version`; the major version is the path prefix (`/v1`)               |
-| `baseUrl`         | **required**   | The public URL every resource `id` is built from; its path is a prefix to the version, so `…/search` serves `/search/v1` |
-| `maxPageSize`     | `100`          | The largest `size` a collection page takes                                                                               |
-| `maxFacetLimit`   | `100`          | The largest `size` a facet collection takes                                                                              |
-| `maxLinkSearches` | `10`           | The most searches one request runs to confirm its links, in batches of 100 IRIs per linked type                          |
-| `booleanLabels`   | Yes/No, Ja/Nee | The names of a boolean facet’s values, by language: `{ en: { true: 'Yes', false: 'No' } }`; otherwise `true` and `false` |
-| `types`           | –              | Per-type `queryDefaults`: a function from the built query to the one the engine runs, as in GraphQL                      |
+| Option            | Default         | Meaning                                                                                                                  |
+| ----------------- | --------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `engine`          | **required**    | The engine to search; its `schema` is the one served                                                                     |
+| `apiVersion`      | **required**    | The full version, `MAJOR.MINOR.PATCH`, sent as `API-Version`; the major version is the path prefix (`/v1`)               |
+| `baseUrl`         | **required**    | The public URL every resource `id` is built from; its path is a prefix to the version, so `…/search` serves `/search/v1` |
+| `vocabulary`      | LDE’s namespace | The namespace the API’s own terms are minted in, ending in `#` or `/`                                                    |
+| `maxPageSize`     | `100`           | The largest `size` a collection page takes                                                                               |
+| `maxFacetLimit`   | `100`           | The largest `size` a facet collection takes                                                                              |
+| `maxLinkSearches` | `10`            | The most searches one request runs to confirm its links, in batches of 100 IRIs per linked type                          |
+| `booleanLabels`   | Yes/No, Ja/Nee  | The names of a boolean facet’s values, by language: `{ en: { true: 'Yes', false: 'No' } }`; otherwise `true` and `false` |
+| `types`           | –               | Per-type `queryDefaults`: a function from the built query to the one the engine runs, as in GraphQL                      |
 
 The handler is built once, at startup: it generates the context and refuses
 a schema it cannot serve as linked data (see [Fields as RDF](#fields-as-rdf)).
@@ -188,8 +189,10 @@ The context maps every term to an IRI, so a response expands to RDF:
 - `sourceId` to `owl:sameAs`, `name` to `as:name`;
 - the collection and paging terms to [Activity Streams 2.0](https://www.w3.org/TR/activitystreams-vocabulary/)
   where it has them (`Collection`, `CollectionPage`, `items`, `first`, `next`,
-  `partOf`, …) and to `https://docs.nde.nl/integration-layer-api/rest/v1/vocab#`
-  otherwise, until the specification publishes a vocabulary of its own;
+  `partOf`, …) and to the `vocabulary` namespace otherwise
+  (`https://ldelements.org/reference/search-api-rest#` by default), until the
+  specification publishes a vocabulary of its own. Deployments that follow one
+  publisher pass its namespace, so their responses share IRIs;
 - `value` and `language` inside a text field to `@value` and `@language`, so a
   text value expands to a language-tagged literal.
 

@@ -49,10 +49,12 @@ from starting.
 - **Activity Streams where it has the term, our own namespace otherwise.**
   The specification names `Collection`, `items`, `next` and `partOf` but publishes
   no vocabulary. Activity Streams 2.0 has most of the paging terms; the rest
-  (`FacetItem`, `pageUriTemplate`, …) go to
-  `https://docs.nde.nl/integration-layer-api/rest/v1/vocab#`, apart from the
-  capability URIs in the same namespace, until the specification publishes its
-  own. The source IRI is `sourceId`, mapped to `owl:sameAs`.
+  (`FacetItem`, `pageUriTemplate`, …) go to a configurable namespace, LDE’s
+  (`https://ldelements.org/reference/search-api-rest#`) by default. LDE doesn’t
+  mint terms in a namespace it doesn’t control, and a fixed namespace per
+  publisher keeps responses comparable: NDE’s deployments all pass NDE’s, so
+  they share IRIs. The capability URIs stay the specification’s own. The
+  source IRI is `sourceId`, mapped to `owl:sameAs`.
 - **Text is `{ "value", "language" }`.** A context scoped to each text field
   maps the two keys to `@value` and `@language`, so the value expands to a
   language-tagged literal. Each response is in one language; where a document

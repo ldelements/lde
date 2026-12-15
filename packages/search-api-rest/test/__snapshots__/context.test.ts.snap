@@ -4,7 +4,7 @@ exports[`the context > is generated from the schema 1`] = `
 {
   "@context": {
     "@version": 1.1,
-    "Api": "https://docs.nde.nl/integration-layer-api/rest/v1/vocab#Api",
+    "Api": "https://ldelements.org/reference/search-api-rest#Api",
     "Collection": "https://www.w3.org/ns/activitystreams#Collection",
     "CreativeWork": {
       "@context": {
@@ -56,13 +56,13 @@ exports[`the context > is generated from the schema 1`] = `
       },
       "@id": "https://schema.org/CreativeWork",
     },
-    "CuratedCollection": "https://docs.nde.nl/integration-layer-api/rest/v1/vocab#CuratedCollection",
-    "FacetBooleanValue": "https://docs.nde.nl/integration-layer-api/rest/v1/vocab#FacetBooleanValue",
-    "FacetCollection": "https://docs.nde.nl/integration-layer-api/rest/v1/vocab#FacetCollection",
-    "FacetDateRangeValue": "https://docs.nde.nl/integration-layer-api/rest/v1/vocab#FacetDateRangeValue",
-    "FacetItem": "https://docs.nde.nl/integration-layer-api/rest/v1/vocab#FacetItem",
-    "FacetNumberRangeValue": "https://docs.nde.nl/integration-layer-api/rest/v1/vocab#FacetNumberRangeValue",
-    "FacetValue": "https://docs.nde.nl/integration-layer-api/rest/v1/vocab#FacetValue",
+    "CuratedCollection": "https://ldelements.org/reference/search-api-rest#CuratedCollection",
+    "FacetBooleanValue": "https://ldelements.org/reference/search-api-rest#FacetBooleanValue",
+    "FacetCollection": "https://ldelements.org/reference/search-api-rest#FacetCollection",
+    "FacetDateRangeValue": "https://ldelements.org/reference/search-api-rest#FacetDateRangeValue",
+    "FacetItem": "https://ldelements.org/reference/search-api-rest#FacetItem",
+    "FacetNumberRangeValue": "https://ldelements.org/reference/search-api-rest#FacetNumberRangeValue",
+    "FacetValue": "https://ldelements.org/reference/search-api-rest#FacetValue",
     "Page": "https://www.w3.org/ns/activitystreams#CollectionPage",
     "Person": {
       "@context": {
@@ -77,18 +77,18 @@ exports[`the context > is generated from the schema 1`] = `
       "@id": "https://schema.org/Person",
     },
     "availableLanguages": {
-      "@id": "https://docs.nde.nl/integration-layer-api/rest/v1/vocab#availableLanguages",
+      "@id": "https://ldelements.org/reference/search-api-rest#availableLanguages",
     },
-    "belongsTo": "https://docs.nde.nl/integration-layer-api/rest/v1/vocab#belongsTo",
+    "belongsTo": "https://ldelements.org/reference/search-api-rest#belongsTo",
     "capabilities": {
-      "@id": "https://docs.nde.nl/integration-layer-api/rest/v1/vocab#capabilities",
+      "@id": "https://ldelements.org/reference/search-api-rest#capabilities",
       "@type": "@id",
     },
-    "collections": "https://docs.nde.nl/integration-layer-api/rest/v1/vocab#collections",
-    "count": "https://docs.nde.nl/integration-layer-api/rest/v1/vocab#count",
-    "dimension": "https://docs.nde.nl/integration-layer-api/rest/v1/vocab#dimension",
-    "estimatedTotalItems": "https://docs.nde.nl/integration-layer-api/rest/v1/vocab#estimatedTotalItems",
-    "facets": "https://docs.nde.nl/integration-layer-api/rest/v1/vocab#facets",
+    "collections": "https://ldelements.org/reference/search-api-rest#collections",
+    "count": "https://ldelements.org/reference/search-api-rest#count",
+    "dimension": "https://ldelements.org/reference/search-api-rest#dimension",
+    "estimatedTotalItems": "https://ldelements.org/reference/search-api-rest#estimatedTotalItems",
+    "facets": "https://ldelements.org/reference/search-api-rest#facets",
     "first": "https://www.w3.org/ns/activitystreams#first",
     "id": "@id",
     "items": {
@@ -96,11 +96,11 @@ exports[`the context > is generated from the schema 1`] = `
       "@id": "https://www.w3.org/ns/activitystreams#items",
     },
     "last": "https://www.w3.org/ns/activitystreams#last",
-    "max": "https://docs.nde.nl/integration-layer-api/rest/v1/vocab#max",
-    "min": "https://docs.nde.nl/integration-layer-api/rest/v1/vocab#min",
+    "max": "https://ldelements.org/reference/search-api-rest#max",
+    "min": "https://ldelements.org/reference/search-api-rest#min",
     "name": "https://www.w3.org/ns/activitystreams#name",
     "next": "https://www.w3.org/ns/activitystreams#next",
-    "pageUriTemplate": "https://docs.nde.nl/integration-layer-api/rest/v1/vocab#pageUriTemplate",
+    "pageUriTemplate": "https://ldelements.org/reference/search-api-rest#pageUriTemplate",
     "partOf": "https://www.w3.org/ns/activitystreams#partOf",
     "prev": "https://www.w3.org/ns/activitystreams#prev",
     "sourceId": {
@@ -109,7 +109,7 @@ exports[`the context > is generated from the schema 1`] = `
     },
     "totalItems": "https://www.w3.org/ns/activitystreams#totalItems",
     "type": "@type",
-    "value": "https://docs.nde.nl/integration-layer-api/rest/v1/vocab#value",
+    "value": "https://ldelements.org/reference/search-api-rest#value",
   },
 }
 `;

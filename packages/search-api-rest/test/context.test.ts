@@ -17,7 +17,7 @@ import {
 } from './fixtures.js';
 
 const CONTEXT = `${BASE}/v1/context.json`;
-const SPEC = 'https://docs.nde.nl/integration-layer-api/rest/v1/vocab#';
+const SPEC = 'https://ldelements.org/reference/search-api-rest#';
 
 async function context(): Promise<RemoteDocument['document']> {
   const { get } = api();
@@ -122,6 +122,22 @@ describe('the context', () => {
           /<http:\/\/www\.w3\.org\/1999\/02\/22-rdf-syntax-ns#first> <https:\/\/api\.example\.org\/v1\/entities\//,
         ),
       ]),
+    );
+  });
+});
+
+describe('the vocabulary namespace', () => {
+  it('mints the specification’s terms in the namespace a deployment names', async () => {
+    const { get } = api({ vocabulary: 'https://example.org/terms/' });
+    const body = await (await get('/v1/context.json')).json();
+    expect(body['@context'].FacetItem).toBe(
+      'https://example.org/terms/FacetItem',
+    );
+  });
+
+  it('refuses a namespace a term cannot be appended to', () => {
+    expect(() => api({ vocabulary: 'https://example.org/terms' })).toThrow(
+      'vocabulary must be an absolute IRI ending in # or /; got “https://example.org/terms”.',
     );
   });
 });

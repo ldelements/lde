@@ -16,9 +16,13 @@ import {
 export const SPECIFICATION =
   'https://docs.nde.nl/integration-layer-api/rest/v1/';
 
-/** The namespace this API mints the specification’s own terms in, apart from
- *  its capability URIs: the specification publishes no vocabulary yet. */
-const TERMS = `${SPECIFICATION}vocab#`;
+/**
+ * The namespace the specification’s own terms are minted in by default, apart
+ * from its capability URIs: the specification publishes no vocabulary yet, so
+ * LDE mints them in its own namespace rather than in one it doesn’t control.
+ */
+export const DEFAULT_VOCABULARY =
+  'https://ldelements.org/reference/search-api-rest#';
 
 const ACTIVITY_STREAMS = 'https://www.w3.org/ns/activitystreams#';
 const OWL_SAME_AS = 'http://www.w3.org/2002/07/owl#sameAs';
@@ -34,44 +38,48 @@ const ENTITY_TERMS = ['id', 'type', SOURCE_TERM] as const;
  * them with. A Root Type may not take one of these names: its documents would
  * read as one of them.
  */
-const RESOURCE_TYPES: Readonly<Record<string, string>> = {
-  Api: `${TERMS}Api`,
-  Collection: `${ACTIVITY_STREAMS}Collection`,
-  Page: `${ACTIVITY_STREAMS}CollectionPage`,
-  CuratedCollection: `${TERMS}CuratedCollection`,
-  FacetCollection: `${TERMS}FacetCollection`,
-  FacetItem: `${TERMS}FacetItem`,
-  FacetValue: `${TERMS}FacetValue`,
-  FacetBooleanValue: `${TERMS}FacetBooleanValue`,
-  FacetDateRangeValue: `${TERMS}FacetDateRangeValue`,
-  FacetNumberRangeValue: `${TERMS}FacetNumberRangeValue`,
-};
+function resourceTypes(terms: string): Readonly<Record<string, string>> {
+  return {
+    Api: `${terms}Api`,
+    Collection: `${ACTIVITY_STREAMS}Collection`,
+    Page: `${ACTIVITY_STREAMS}CollectionPage`,
+    CuratedCollection: `${terms}CuratedCollection`,
+    FacetCollection: `${terms}FacetCollection`,
+    FacetItem: `${terms}FacetItem`,
+    FacetValue: `${terms}FacetValue`,
+    FacetBooleanValue: `${terms}FacetBooleanValue`,
+    FacetDateRangeValue: `${terms}FacetDateRangeValue`,
+    FacetNumberRangeValue: `${terms}FacetNumberRangeValue`,
+  };
+}
 
 /** The properties of the specification’s resources: Activity Streams where it
- *  has the term, {@link TERMS} otherwise. */
-const RESOURCE_PROPERTIES: Readonly<Record<string, unknown>> = {
-  name: `${ACTIVITY_STREAMS}name`,
-  totalItems: `${ACTIVITY_STREAMS}totalItems`,
-  estimatedTotalItems: `${TERMS}estimatedTotalItems`,
-  items: { '@id': `${ACTIVITY_STREAMS}items`, '@container': '@list' },
-  first: `${ACTIVITY_STREAMS}first`,
-  last: `${ACTIVITY_STREAMS}last`,
-  next: `${ACTIVITY_STREAMS}next`,
-  prev: `${ACTIVITY_STREAMS}prev`,
-  partOf: `${ACTIVITY_STREAMS}partOf`,
-  belongsTo: `${TERMS}belongsTo`,
-  facets: `${TERMS}facets`,
-  collections: `${TERMS}collections`,
-  capabilities: { '@id': `${TERMS}capabilities`, '@type': '@id' },
-  pageUriTemplate: `${TERMS}pageUriTemplate`,
-  dimension: `${TERMS}dimension`,
-  count: `${TERMS}count`,
-  value: `${TERMS}value`,
-  min: `${TERMS}min`,
-  max: `${TERMS}max`,
-  availableLanguages: { '@id': `${TERMS}availableLanguages` },
-  [SOURCE_TERM]: { '@id': OWL_SAME_AS, '@type': '@id' },
-};
+ *  has the term, the vocabulary namespace otherwise. */
+function resourceProperties(terms: string): Readonly<Record<string, unknown>> {
+  return {
+    name: `${ACTIVITY_STREAMS}name`,
+    totalItems: `${ACTIVITY_STREAMS}totalItems`,
+    estimatedTotalItems: `${terms}estimatedTotalItems`,
+    items: { '@id': `${ACTIVITY_STREAMS}items`, '@container': '@list' },
+    first: `${ACTIVITY_STREAMS}first`,
+    last: `${ACTIVITY_STREAMS}last`,
+    next: `${ACTIVITY_STREAMS}next`,
+    prev: `${ACTIVITY_STREAMS}prev`,
+    partOf: `${ACTIVITY_STREAMS}partOf`,
+    belongsTo: `${terms}belongsTo`,
+    facets: `${terms}facets`,
+    collections: `${terms}collections`,
+    capabilities: { '@id': `${terms}capabilities`, '@type': '@id' },
+    pageUriTemplate: `${terms}pageUriTemplate`,
+    dimension: `${terms}dimension`,
+    count: `${terms}count`,
+    value: `${terms}value`,
+    min: `${terms}min`,
+    max: `${terms}max`,
+    availableLanguages: { '@id': `${terms}availableLanguages` },
+    [SOURCE_TERM]: { '@id': OWL_SAME_AS, '@type': '@id' },
+  };
+}
 
 /**
  * Within a localized field, `value` and `language` are the keywords of a
@@ -96,13 +104,16 @@ export type JsonLdContext = { readonly '@context': Record<string, unknown> };
  * that names no property, a field taking a term every entity carries, or a
  * Root Type named like one of the specification’s resource types.
  */
-export function buildContext(schema: SearchSchema): JsonLdContext {
+export function buildContext(
+  schema: SearchSchema,
+  vocabulary: string,
+): JsonLdContext {
   const context: Record<string, unknown> = {
     '@version': 1.1,
     id: '@id',
     type: '@type',
-    ...RESOURCE_PROPERTIES,
-    ...RESOURCE_TYPES,
+    ...resourceProperties(vocabulary),
+    ...resourceTypes(vocabulary),
   };
   for (const searchType of schema.values()) {
     if (Object.hasOwn(context, searchType.name)) {

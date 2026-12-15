@@ -5,7 +5,7 @@ import type {
   SearchSchema,
 } from '@lde/search';
 import { physicalNameTokens } from '@lde/search/adapter';
-import { buildContext } from './context.js';
+import { buildContext, DEFAULT_VOCABULARY } from './context.js';
 import {
   negotiateLanguage,
   negotiateMediaType,
@@ -58,6 +58,13 @@ export interface SearchRestHandlerOptions {
    * built from the request’s `Host` header, which a client controls.
    */
   readonly baseUrl: string;
+  /**
+   * The namespace the specification’s own terms (`FacetItem`,
+   * `pageUriTemplate`, …) are minted in, ending in `#` or `/`. Deployments
+   * that follow one publisher’s vocabulary pass its namespace, so their
+   * responses share IRIs. @default LDE’s, `https://ldelements.org/reference/search-api-rest#`
+   */
+  readonly vocabulary?: string;
   /** The largest page a collection serves (`size`). @default 100 */
   readonly maxPageSize?: number;
   /** The most values a facet collection serves (`size`). @default 100 */
@@ -136,7 +143,12 @@ export function createSearchRestHandler(
     queryDefaults: (searchType) =>
       options.types?.[searchType.name]?.queryDefaults ?? ((query) => query),
   };
-  const context = JSON.stringify(buildContext(schema));
+  const context = JSON.stringify(
+    buildContext(
+      schema,
+      vocabularyOf(options.vocabulary ?? DEFAULT_VOCABULARY),
+    ),
+  );
   const openApiDocument = JSON.stringify(
     buildOpenApi(api, options.apiVersion, base),
   );
@@ -382,6 +394,15 @@ function collectionPaths(schema: SearchSchema): Map<string, RootType> {
     paths.set(path, searchType);
   }
   return paths;
+}
+
+function vocabularyOf(namespace: string): string {
+  if (!URL.canParse(namespace) || !/[#/]$/.test(namespace)) {
+    throw new Error(
+      `vocabulary must be an absolute IRI ending in # or /; got “${namespace}”.`,
+    );
+  }
+  return namespace;
 }
 
 function positive(name: string, value: number): number {
