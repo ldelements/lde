@@ -1,5 +1,5 @@
 import { fileURLToPath } from 'node:url';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createSearchApiServer, type SearchApiServer } from '../src/server.js';
 import type { ServerConfig } from '../src/config.js';
 
@@ -8,6 +8,7 @@ const config: ServerConfig = {
     new URL('./fixtures/search-schema.mjs', import.meta.url),
   ),
   port: 0,
+  graphql: true,
   graphqlEndpoint: '/graphql',
   playground: true,
   // The engine is constructed but never searched in these tests, so the
@@ -15,7 +16,12 @@ const config: ServerConfig = {
   typesense: { host: 'localhost', port: 1, protocol: 'http', apiKey: 'none' },
 };
 
-let server: SearchApiServer;
+const PUBLIC_URL = 'https://search.example.org';
+const withRest: Partial<ServerConfig> = {
+  rest: { apiVersion: '1.0.0', publicUrl: PUBLIC_URL },
+};
+
+let server: SearchApiServer | undefined;
 let baseUrl: string;
 
 async function boot(overrides: Partial<ServerConfig> = {}): Promise<void> {
@@ -24,7 +30,10 @@ async function boot(overrides: Partial<ServerConfig> = {}): Promise<void> {
   baseUrl = `http://localhost:${port}`;
 }
 
-afterEach(() => server.stop());
+afterEach(async () => {
+  await server?.stop();
+  server = undefined;
+});
 
 describe('createSearchApiServer', () => {
   it('answers the liveness endpoint', async () => {
@@ -79,6 +88,69 @@ describe('createSearchApiServer', () => {
     await boot();
     const response = await fetch(`${baseUrl}/nope`);
     expect(response.status).toBe(404);
+  });
+
+  it('serves REST beside GraphQL, with ids under the public URL', async () => {
+    await boot(withRest);
+    const response = await fetch(`${baseUrl}/v1/collections`);
+    expect(response.status).toBe(200);
+    expect(response.headers.get('api-version')).toBe('1.0.0');
+    expect(await response.json()).toMatchObject({
+      id: `${PUBLIC_URL}/v1/collections`,
+      items: [{ id: `${PUBLIC_URL}/v1/collections/datasets`, name: 'Dataset' }],
+    });
+  });
+
+  it('applies the type’s queryDefaults to REST queries, in the response language', async () => {
+    await boot(withRest);
+    // The engine points nowhere, so the search itself fails after the policy ran.
+    const logged = vi.spyOn(console, 'error').mockReturnValue(undefined);
+    const response = await fetch(`${baseUrl}/v1/collections/datasets`, {
+      headers: { 'accept-language': 'en' },
+    });
+    expect(response.status).toBe(500);
+    await response.body?.cancel();
+    expect(
+      (globalThis as { lastQueryDefaults?: unknown }).lastQueryDefaults,
+    ).toEqual({ locale: 'en', acceptLanguage: ['en'] });
+    logged.mockRestore();
+  });
+
+  it('keeps an encoded slash inside its path segment', async () => {
+    await boot(withRest);
+    const response = await fetch(
+      `${baseUrl}/v1/collections/datasets/facets/a%2Fb`,
+    );
+    expect(response.status).toBe(404);
+    expect((await response.json()).detail).toBe(
+      'Collection “datasets” has no facet “a/b”.',
+    );
+  });
+
+  it('serves GraphQL alone by default', async () => {
+    await boot();
+    expect((await fetch(`${baseUrl}/v1/collections`)).status).toBe(404);
+    expect((await fetch(`${baseUrl}/graphql?sdl`)).status).toBe(200);
+  });
+
+  it('serves REST under the public URL’s path', async () => {
+    await boot({
+      graphql: false,
+      rest: { apiVersion: '1.0.0', publicUrl: 'https://example.org/search/' },
+    });
+    const root = await fetch(baseUrl, { redirect: 'manual' });
+    expect(root.headers.get('location')).toBe(`${baseUrl}/search/v1`);
+    expect((await fetch(`${baseUrl}/search/v1`)).status).toBe(200);
+  });
+
+  it('serves REST alone, redirecting the root to it', async () => {
+    await boot({
+      graphql: false,
+      rest: { apiVersion: '1.0.0', publicUrl: PUBLIC_URL },
+    });
+    expect((await fetch(`${baseUrl}/graphql?sdl`)).status).toBe(404);
+    const root = await fetch(baseUrl, { redirect: 'manual' });
+    expect(root.headers.get('location')).toBe(`${baseUrl}/v1`);
   });
 
   it('serves a custom endpoint path', async () => {

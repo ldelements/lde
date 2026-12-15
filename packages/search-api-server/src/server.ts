@@ -3,6 +3,11 @@ import type { AddressInfo } from 'node:net';
 import { createServerAdapter } from '@whatwg-node/server';
 import { Client } from 'typesense';
 import { createSearchGraphQLHandler } from '@lde/search-api-graphql';
+import {
+  createSearchRestHandler,
+  restApiRoot,
+  type SearchRestTypeOptions,
+} from '@lde/search-api-rest';
 import { createTypesenseSearchEngine } from '@lde/search-typesense';
 import type { ServerConfig } from './config.js';
 import { loadSchemaModule } from './schema-module.js';
@@ -19,8 +24,11 @@ export interface SearchApiServer {
 /**
  * Compose the served search API from a {@link ServerConfig}: load and
  * validate the mounted schema module, bind the Typesense engine, build the
- * GraphQL handler, and wrap it all in a `node:http` server that also answers
- * `GET /health` (liveness) and redirects `/` to the endpoint. Every
+ * handler of each configured surface – GraphQL at its endpoint, REST under
+ * `/v{major}` – and wrap it all in a `node:http` server that also answers
+ * `GET /health` (liveness) and redirects `/` to the GraphQL endpoint, or to
+ * the REST API root when only REST is served. One schema and one engine
+ * serve both surfaces, so they can never disagree about either. Every
  * misconfiguration – an invalid schema, an underivable collection name
  * – throws here, at boot, never on the first query.
  */
@@ -45,16 +53,52 @@ export async function createSearchApiServer(
     searchSchema,
     engineOptions,
   );
-  const graphql = createSearchGraphQLHandler({
-    searchSchema,
-    engine,
-    schemaOptions,
-    graphqlEndpoint: config.graphqlEndpoint,
-    playground: config.playground,
-    maxDepth: config.maxDepth,
-    maxCost: config.maxCost,
-    maxSearches: config.maxSearches,
-  });
+  const graphql = config.graphql
+    ? createSearchGraphQLHandler({
+        searchSchema,
+        engine,
+        schemaOptions,
+        graphqlEndpoint: config.graphqlEndpoint,
+        playground: config.playground,
+        maxDepth: config.maxDepth,
+        maxCost: config.maxCost,
+        maxSearches: config.maxSearches,
+      })
+    : undefined;
+  // The REST surface applies the same per-type policy and limits as GraphQL,
+  // so the two never serve different documents from one index.
+  const restOptions = config.rest && {
+    apiVersion: config.rest.apiVersion,
+    baseUrl: config.rest.publicUrl,
+    vocabulary: config.rest.vocabulary,
+  };
+  const rest = restOptions
+    ? createSearchRestHandler({
+        engine,
+        ...restOptions,
+        maxPageSize: schemaOptions?.maxPerPage,
+        maxFacetLimit: schemaOptions?.maxFacetLimit,
+        types: Object.fromEntries(
+          Object.entries(schemaOptions?.types ?? {}).map(
+            ([name, { queryDefaults }]): [string, SearchRestTypeOptions] => [
+              name,
+              {
+                queryDefaults:
+                  queryDefaults &&
+                  ((query) =>
+                    queryDefaults(query, {
+                      engine,
+                      acceptLanguage: [query.locale],
+                    })),
+              },
+            ],
+          ),
+        ),
+      })
+    : undefined;
+  const home = graphql
+    ? config.graphqlEndpoint
+    : restOptions && restApiRoot(restOptions);
 
   const adapter = createServerAdapter(
     (request: Request): Response | Promise<Response> => {
@@ -62,13 +106,16 @@ export async function createSearchApiServer(
       if (url.pathname === '/health') {
         return Response.json({ status: 'ok' });
       }
-      if (url.pathname === '/') {
-        return Response.redirect(
-          new URL(config.graphqlEndpoint, url.origin).href,
-          302,
-        );
+      if (url.pathname === '/' && home !== undefined) {
+        return Response.redirect(new URL(home, url.origin).href, 302);
       }
-      return graphql(request);
+      if (graphql && url.pathname === config.graphqlEndpoint) {
+        return graphql(request);
+      }
+      if (rest) {
+        return rest(request);
+      }
+      return new Response('Not Found', { status: 404 });
     },
   );
   const server: Server = createServer(adapter);

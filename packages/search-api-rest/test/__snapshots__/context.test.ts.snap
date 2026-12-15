@@ -1,0 +1,115 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`the context > is generated from the schema 1`] = `
+{
+  "@context": {
+    "@version": 1.1,
+    "Api": "https://ldelements.org/reference/search-api-rest#Api",
+    "Collection": "https://www.w3.org/ns/activitystreams#Collection",
+    "CreativeWork": {
+      "@context": {
+        "creator": {
+          "@id": "https://schema.org/creator",
+          "@type": "@id",
+        },
+        "dateCreated": {
+          "@id": "https://schema.org/dateCreated",
+        },
+        "description": {
+          "@context": {
+            "language": "@language",
+            "value": "@value",
+          },
+          "@id": "https://schema.org/description",
+        },
+        "hasImage": {
+          "@id": "https://example.org/vocab#hasImage",
+        },
+        "keyword": {
+          "@id": "https://schema.org/keywords",
+        },
+        "media": {
+          "@context": {
+            "caption": {
+              "@context": {
+                "language": "@language",
+                "value": "@value",
+              },
+              "@id": "https://schema.org/caption",
+            },
+            "contentUrl": {
+              "@id": "https://schema.org/contentUrl",
+            },
+          },
+          "@id": "https://schema.org/associatedMedia",
+        },
+        "name": {
+          "@id": "https://schema.org/name",
+        },
+        "sameAs": {
+          "@id": "https://schema.org/sameAs",
+          "@type": "@id",
+        },
+        "width": {
+          "@id": "https://schema.org/width",
+        },
+      },
+      "@id": "https://schema.org/CreativeWork",
+    },
+    "CuratedCollection": "https://ldelements.org/reference/search-api-rest#CuratedCollection",
+    "FacetBooleanValue": "https://ldelements.org/reference/search-api-rest#FacetBooleanValue",
+    "FacetCollection": "https://ldelements.org/reference/search-api-rest#FacetCollection",
+    "FacetDateRangeValue": "https://ldelements.org/reference/search-api-rest#FacetDateRangeValue",
+    "FacetItem": "https://ldelements.org/reference/search-api-rest#FacetItem",
+    "FacetNumberRangeValue": "https://ldelements.org/reference/search-api-rest#FacetNumberRangeValue",
+    "FacetValue": "https://ldelements.org/reference/search-api-rest#FacetValue",
+    "Page": "https://www.w3.org/ns/activitystreams#CollectionPage",
+    "Person": {
+      "@context": {
+        "label": {
+          "@context": {
+            "language": "@language",
+            "value": "@value",
+          },
+          "@id": "https://schema.org/name",
+        },
+      },
+      "@id": "https://schema.org/Person",
+    },
+    "availableLanguages": {
+      "@id": "https://ldelements.org/reference/search-api-rest#availableLanguages",
+    },
+    "belongsTo": "https://ldelements.org/reference/search-api-rest#belongsTo",
+    "capabilities": {
+      "@id": "https://ldelements.org/reference/search-api-rest#capabilities",
+      "@type": "@id",
+    },
+    "collections": "https://ldelements.org/reference/search-api-rest#collections",
+    "count": "https://ldelements.org/reference/search-api-rest#count",
+    "dimension": "https://ldelements.org/reference/search-api-rest#dimension",
+    "estimatedTotalItems": "https://ldelements.org/reference/search-api-rest#estimatedTotalItems",
+    "facets": "https://ldelements.org/reference/search-api-rest#facets",
+    "first": "https://www.w3.org/ns/activitystreams#first",
+    "id": "@id",
+    "items": {
+      "@container": "@list",
+      "@id": "https://www.w3.org/ns/activitystreams#items",
+    },
+    "last": "https://www.w3.org/ns/activitystreams#last",
+    "max": "https://ldelements.org/reference/search-api-rest#max",
+    "min": "https://ldelements.org/reference/search-api-rest#min",
+    "name": "https://www.w3.org/ns/activitystreams#name",
+    "next": "https://www.w3.org/ns/activitystreams#next",
+    "pageUriTemplate": "https://ldelements.org/reference/search-api-rest#pageUriTemplate",
+    "partOf": "https://www.w3.org/ns/activitystreams#partOf",
+    "prev": "https://www.w3.org/ns/activitystreams#prev",
+    "sourceId": {
+      "@id": "http://www.w3.org/2002/07/owl#sameAs",
+      "@type": "@id",
+    },
+    "totalItems": "https://www.w3.org/ns/activitystreams#totalItems",
+    "type": "@type",
+    "value": "https://ldelements.org/reference/search-api-rest#value",
+  },
+}
+`;

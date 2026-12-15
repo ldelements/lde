@@ -60,6 +60,7 @@ export {
   isBinnedRangeFacet,
   storedFacetRanges,
   isAbsoluteIri,
+  propertyIriOf,
   isoToUnixSeconds,
   storedRangeBound,
   lastSecondOf,

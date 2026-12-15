@@ -2,15 +2,18 @@
 
 The served [@lde/search](./search) API as a bootable process and prebuilt
 Docker image: mount a schema-declaration module, point it at Typesense, and it
-serves `/graphql` – POST execution, the self-contained playground, the SDL –
-plus `/health`, with CORS and depth/cost limits on by default.
+hosts both API surfaces from that one schema and engine – GraphQL at
+`/graphql` (POST execution, the self-contained playground, the SDL) and the
+[REST API](./search-api-rest) under `/v1` – plus `/health`, with CORS and
+depth/cost limits on by default.
 
 This is the composition layer
 ([#600](https://github.com/ldelements/lde/issues/600), layer 3) that binds the
-engine-agnostic [`@lde/search-api-graphql`](./search-api-graphql) handler
-(layer 2) to the [`@lde/search-typesense`](./search-typesense) engine. Use it
-for turnkey, non-JS and ops-driven deployments; a JS host that wants custom
-GraphQL fields mounts the handler itself instead (or builds `FROM` this image).
+engine-agnostic [`@lde/search-api-graphql`](./search-api-graphql) and
+[`@lde/search-api-rest`](./search-api-rest) handlers (layer 2) to the
+[`@lde/search-typesense`](./search-typesense) engine. Use it for turnkey,
+non-JS and ops-driven deployments; a JS host that wants custom GraphQL fields
+mounts the handlers itself instead (or builds `FROM` this image).
 
 ## Installation
 
@@ -99,7 +102,8 @@ export default [
   },
 ];
 
-// Optional: forwarded to buildGraphQLSchema (per-type options, maxPerPage, …).
+// Optional: forwarded to buildGraphQLSchema (per-type options, maxPerPage, …);
+// the REST API reads maxPerPage, maxFacetLimit and each type’s queryDefaults.
 export const schemaOptions = { maxPerPage: 50 };
 
 // Optional: forwarded to createTypesenseSearchEngine (collection overrides, …).
@@ -112,19 +116,23 @@ an additional source for the same schema.
 
 ## Configuration
 
-| Variable             | Default                     | Meaning                                            |
-| -------------------- | --------------------------- | -------------------------------------------------- |
-| `SCHEMA_MODULE`      | `/config/search-schema.mjs` | Path of the mounted schema-declaration module      |
-| `PORT`               | `4000`                      | TCP port the server binds                          |
-| `GRAPHQL_ENDPOINT`   | `/graphql`                  | Path serving GraphQL, the playground and the SDL   |
-| `PLAYGROUND`         | `true`                      | Serve the playground on GET (`false`/`0` disables) |
-| `MAX_DEPTH`          | handler default (15)        | Query depth cap                                    |
-| `MAX_COST`           | handler default (100)       | Engine operations per request (query cost cap)     |
-| `MAX_SEARCHES`       | handler default (10)        | Root fields (searches) per operation               |
-| `TYPESENSE_HOST`     | **required**                | Typesense host                                     |
-| `TYPESENSE_PORT`     | `8108`                      | Typesense port                                     |
-| `TYPESENSE_PROTOCOL` | `http`                      | `http` or `https`                                  |
-| `TYPESENSE_API_KEY`  | **required**                | Use a search-only key: the server only ever reads  |
+| Variable              | Default                     | Meaning                                            |
+| --------------------- | --------------------------- | -------------------------------------------------- |
+| `SCHEMA_MODULE`       | `/config/search-schema.mjs` | Path of the mounted schema-declaration module      |
+| `PORT`                | `4000`                      | TCP port the server binds                          |
+| `SEARCH_API_SURFACES` | `graphql`                   | The surfaces to serve: `graphql`, `rest` or both   |
+| `REST_API_VERSION`    | `1.0.0`                     | REST `API-Version`; its major is the path prefix   |
+| `REST_VOCABULARY`     | LDE’s namespace             | Namespace of the REST API’s own terms              |
+| `PUBLIC_URL`          | required with `rest`        | Public URL REST resource ids are built from        |
+| `GRAPHQL_ENDPOINT`    | `/graphql`                  | Path serving GraphQL, the playground and the SDL   |
+| `PLAYGROUND`          | `true`                      | Serve the playground on GET (`false`/`0` disables) |
+| `MAX_DEPTH`           | handler default (15)        | Query depth cap                                    |
+| `MAX_COST`            | handler default (100)       | Engine operations per request (query cost cap)     |
+| `MAX_SEARCHES`        | handler default (10)        | Root fields (searches) per operation               |
+| `TYPESENSE_HOST`      | **required**                | Typesense host                                     |
+| `TYPESENSE_PORT`      | `8108`                      | Typesense port                                     |
+| `TYPESENSE_PROTOCOL`  | `http`                      | `http` or `https`                                  |
+| `TYPESENSE_API_KEY`   | **required**                | Use a search-only key: the server only ever reads  |
 
 A misconfigured boot reports **all** problems in one error, not one per crash
 loop.
@@ -136,8 +144,21 @@ loop.
   headers, so a docs site can `<iframe>` it as a live client).
 - `GET /graphql?sdl` – the printed SDL: the contract without a running
   introspection query.
+- `GET /v1/…` – the [REST API](./search-api-rest#endpoints), when
+  `SEARCH_API_SURFACES` lists `rest`: collections,
+  entities, facets, the JSON-LD context and the OpenAPI document. It applies
+  the schema module’s `schemaOptions` as GraphQL does: `maxPerPage` caps a
+  page, `maxFacetLimit` a facet collection, and each type’s `queryDefaults`
+  runs on every REST query, with the response language as `acceptLanguage`.
 - `GET /health` – liveness; the Docker image’s `HEALTHCHECK` uses it.
-- `GET /` – redirects to the endpoint.
+- `GET /` – redirects to the GraphQL endpoint, or to `/v1` when only REST is
+  served.
+
+REST is opt-in: it needs `PUBLIC_URL`, and an `iri` on every served field
+whose `path` names no single property (see
+[Fields as RDF](./search-api-rest#fields-as-rdf)), which a GraphQL-only
+deployment never has to declare. With `SEARCH_API_SURFACES=rest`, `/graphql`
+is 404; with the default `graphql`, `/v1` is.
 
 ## Building the image
 
@@ -187,4 +208,4 @@ Also exported: `loadSchemaModule` and its `SchemaModule` result – the
 schema-module loader with the read side’s optional exports
 (`schemaOptions`, `engineOptions`) validated, built on
 `@lde/search/module`’s shared loader – plus the `ServerConfig` and
-`TypesenseConnection` types `configFromEnvironment` produces.
+`Surface` and `TypesenseConnection` types `configFromEnvironment` produces.

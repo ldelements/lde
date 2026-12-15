@@ -1,0 +1,38 @@
+{
+  "name": "@lde/search-api-rest",
+  "version": "0.0.0",
+  "description": "Engine- and domain-agnostic REST surface for @lde/search, following NDE’s Integration Layer API specification: serves a whole SearchSchema as curated collections, pages, entities and facets in JSON-LD (or plain JSON), with a JSON-LD context and an OpenAPI description generated from the schema, language and content negotiation, Problem Details errors and CORS – as a framework-agnostic fetch handler over any SearchEngine.",
+  "repository": {
+    "url": "git+https://github.com/ldelements/lde.git",
+    "directory": "packages/search-api-rest"
+  },
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    "./package.json": "./package.json",
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "development": "./src/index.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "main": "./dist/index.js",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "files": [
+    "dist",
+    "!**/*.tsbuildinfo"
+  ],
+  "dependencies": {
+    "@lde/search": "^0.53.0",
+    "negotiator": "^1.1.0",
+    "tslib": "^2.9.1"
+  },
+  "devDependencies": {
+    "@seriousme/openapi-schema-validator": "^2.12.0",
+    "@types/jsonld": "^1.5.15",
+    "@types/negotiator": "^0.6.5",
+    "jsonld": "^9.0.0"
+  }
+}

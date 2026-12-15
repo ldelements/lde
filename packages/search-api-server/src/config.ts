@@ -10,6 +10,11 @@ export interface ServerConfig {
   readonly schemaModulePath: string;
   /** TCP port the HTTP server binds (`PORT`). */
   readonly port: number;
+  /** Serve GraphQL: `SEARCH_API_SURFACES` (comma-separated) lists `graphql`,
+   *  as it does by default. */
+  readonly graphql: boolean;
+  /** Serve REST, configured so: `SEARCH_API_SURFACES` lists `rest`. Opt-in. */
+  readonly rest?: RestConfig;
   /** Path serving GraphQL, the playground and the SDL (`GRAPHQL_ENDPOINT`). */
   readonly graphqlEndpoint: string;
   /** Serve the playground on GET requests to the endpoint (`PLAYGROUND`). */
@@ -23,6 +28,22 @@ export interface ServerConfig {
   /** Where the Typesense engine reads (`TYPESENSE_*`). */
   readonly typesense: TypesenseConnection;
 }
+
+/** The REST surface’s settings. */
+export interface RestConfig {
+  /** The full version of the REST API, `MAJOR.MINOR.PATCH`, sent as
+   *  `API-Version`; its major version is the path prefix (`REST_API_VERSION`,
+   *  default `1.0.0`). */
+  readonly apiVersion: string;
+  /** The public URL the REST API is reachable at, without its version prefix,
+   *  that every resource `id` is built from (`PUBLIC_URL`, required). */
+  readonly publicUrl: string;
+  /** The namespace the REST API’s own terms are minted in
+   *  (`REST_VOCABULARY`); the handler’s default, LDE’s, when absent. */
+  readonly vocabulary?: string;
+}
+
+const SURFACES = ['graphql', 'rest'];
 
 /** Connection details of the Typesense node the engine searches. */
 export interface TypesenseConnection {
@@ -70,6 +91,35 @@ export function configFromEnvironment(
       `GRAPHQL_ENDPOINT must be an absolute path, got “${graphqlEndpoint}”`,
     );
   }
+  const surfaces = (environment['SEARCH_API_SURFACES'] ?? 'graphql')
+    .split(',')
+    .map((surface) => surface.trim().toLowerCase())
+    .filter((surface) => surface !== '');
+  for (const surface of surfaces) {
+    if (!SURFACES.includes(surface)) {
+      problems.push(
+        `SEARCH_API_SURFACES must list “graphql”, “rest” or both, got “${surface}”`,
+      );
+    }
+  }
+  if (surfaces.length === 0) {
+    problems.push('SEARCH_API_SURFACES must list at least one surface');
+  }
+  const restApiVersion = environment['REST_API_VERSION'] ?? '1.0.0';
+  if (!/^\d+\.\d+\.\d+/.test(restApiVersion)) {
+    problems.push(
+      `REST_API_VERSION must be a full version, MAJOR.MINOR.PATCH, got “${restApiVersion}”`,
+    );
+  }
+  const publicUrl = environment['PUBLIC_URL'] || undefined;
+  if (publicUrl === undefined) {
+    if (surfaces.includes('rest')) {
+      problems.push('PUBLIC_URL is required to serve the REST surface');
+    }
+  } else if (!URL.canParse(publicUrl)) {
+    problems.push(`PUBLIC_URL must be an absolute URL, got “${publicUrl}”`);
+  }
+  const vocabulary = environment['REST_VOCABULARY'] || undefined;
   const protocol = environment['TYPESENSE_PROTOCOL'] ?? 'http';
   if (protocol !== 'http' && protocol !== 'https') {
     problems.push(
@@ -81,6 +131,14 @@ export function configFromEnvironment(
     schemaModulePath:
       environment['SCHEMA_MODULE'] ?? '/config/search-schema.mjs',
     port: integer('PORT', 4000)!,
+    graphql: surfaces.includes('graphql'),
+    ...(surfaces.includes('rest') && {
+      rest: {
+        apiVersion: restApiVersion,
+        publicUrl: publicUrl ?? '',
+        ...(vocabulary !== undefined && { vocabulary }),
+      },
+    }),
     graphqlEndpoint,
     playground: !['false', '0'].includes(
       (environment['PLAYGROUND'] ?? '').toLowerCase(),

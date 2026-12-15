@@ -12,7 +12,7 @@ describe('loadSchemaModule', () => {
     const types = [...searchSchema.values()];
     expect(types).toHaveLength(1);
     expect(types[0]!.name).toBe('Dataset');
-    expect(schemaOptions).toEqual({ maxPerPage: 50 });
+    expect(schemaOptions).toMatchObject({ maxPerPage: 50 });
     expect(engineOptions).toBeUndefined();
   });
 

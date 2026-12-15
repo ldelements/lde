@@ -12,6 +12,7 @@ describe('configFromEnvironment', () => {
     expect(config).toEqual({
       schemaModulePath: '/config/search-schema.mjs',
       port: 4000,
+      graphql: true,
       graphqlEndpoint: '/graphql',
       playground: true,
       maxDepth: undefined,
@@ -31,6 +32,10 @@ describe('configFromEnvironment', () => {
       ...minimal,
       SCHEMA_MODULE: '/mnt/schema.mjs',
       PORT: '8080',
+      SEARCH_API_SURFACES: 'REST',
+      REST_API_VERSION: '2.1.0',
+      REST_VOCABULARY: 'https://example.org/terms#',
+      PUBLIC_URL: 'https://search.example.org',
       GRAPHQL_ENDPOINT: '/api/graphql',
       PLAYGROUND: 'false',
       MAX_DEPTH: '10',
@@ -42,6 +47,12 @@ describe('configFromEnvironment', () => {
     expect(config).toEqual({
       schemaModulePath: '/mnt/schema.mjs',
       port: 8080,
+      graphql: false,
+      rest: {
+        apiVersion: '2.1.0',
+        publicUrl: 'https://search.example.org',
+        vocabulary: 'https://example.org/terms#',
+      },
       graphqlEndpoint: '/api/graphql',
       playground: false,
       maxDepth: 10,
@@ -59,7 +70,13 @@ describe('configFromEnvironment', () => {
   it('reports all problems in one error', () => {
     let message = '';
     try {
-      configFromEnvironment({ PORT: 'eighty', TYPESENSE_PROTOCOL: 'ftp' });
+      configFromEnvironment({
+        PORT: 'eighty',
+        TYPESENSE_PROTOCOL: 'ftp',
+        SEARCH_API_SURFACES: 'graphql,soap',
+        REST_API_VERSION: '1',
+        PUBLIC_URL: 'search.example.org',
+      });
     } catch (error) {
       message = (error as Error).message;
     }
@@ -67,6 +84,11 @@ describe('configFromEnvironment', () => {
     expect(message).toContain('TYPESENSE_PROTOCOL must be “http” or “https”');
     expect(message).toContain('TYPESENSE_HOST is required');
     expect(message).toContain('TYPESENSE_API_KEY is required');
+    expect(message).toContain(
+      'SEARCH_API_SURFACES must list “graphql”, “rest” or both, got “soap”',
+    );
+    expect(message).toContain('REST_API_VERSION must be a full version');
+    expect(message).toContain('PUBLIC_URL must be an absolute URL');
   });
 
   it('disables the playground case-insensitively', () => {
@@ -79,6 +101,21 @@ describe('configFromEnvironment', () => {
     expect(() =>
       configFromEnvironment({ ...minimal, GRAPHQL_ENDPOINT: 'graphql' }),
     ).toThrowError(/GRAPHQL_ENDPOINT must be an absolute path/);
+  });
+
+  it('requires a public URL to serve REST', () => {
+    expect(() =>
+      configFromEnvironment({
+        ...minimal,
+        SEARCH_API_SURFACES: 'graphql,rest',
+      }),
+    ).toThrowError(/PUBLIC_URL is required to serve the REST surface/);
+  });
+
+  it('refuses an empty surface list', () => {
+    expect(() =>
+      configFromEnvironment({ ...minimal, SEARCH_API_SURFACES: ' , ' }),
+    ).toThrowError(/SEARCH_API_SURFACES must list at least one surface/);
   });
 
   it('treats an empty required variable as missing', () => {

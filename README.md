@@ -160,8 +160,12 @@ await pipeline.run();
   <td>Engine- and domain-agnostic GraphQL surface for search: builds an executable GraphQL schema from a SearchSchema at runtime and serves it as a framework-agnostic fetch handler with a self-contained playground</td>
 </tr>
 <tr>
+  <td><a href="packages/search-api-rest">@lde/search-api-rest</a><br><a href="https://www.npmjs.com/package/@lde/search-api-rest"><img src="https://img.shields.io/npm/v/@lde/search-api-rest" alt="npm"></a></td>
+  <td>Engine- and domain-agnostic REST surface for search, following NDE’s Integration Layer API specification: serves a SearchSchema as collections, entities and facets in JSON-LD, with a context and OpenAPI description generated from the schema</td>
+</tr>
+<tr>
   <td><a href="packages/search-api-server">@lde/search-api-server</a><br><a href="https://www.npmjs.com/package/@lde/search-api-server"><img src="https://img.shields.io/npm/v/@lde/search-api-server" alt="npm"></a></td>
-  <td>The served search API as a bootable process and prebuilt Docker image: mounts a schema-declaration module, binds the GraphQL handler to a Typesense engine, and serves /graphql plus /health from environment config</td>
+  <td>The served search API as a bootable process and prebuilt Docker image: mounts a schema-declaration module, binds the GraphQL and REST handlers to a Typesense engine, and serves /graphql, the REST API and /health from environment config</td>
 </tr>
 <tr>
   <td><a href="packages/search-indexer">@lde/search-indexer</a><br><a href="https://www.npmjs.com/package/@lde/search-indexer"><img src="https://img.shields.io/npm/v/@lde/search-indexer" alt="npm"></a></td>
