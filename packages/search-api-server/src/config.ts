@@ -10,17 +10,11 @@ export interface ServerConfig {
   readonly schemaModulePath: string;
   /** TCP port the HTTP server binds (`PORT`). */
   readonly port: number;
-  /** The API surfaces to serve (`SEARCH_API_SURFACES`, comma-separated):
-   *  GraphQL, REST or both. GraphQL only by default: REST is opt-in. */
-  readonly surfaces: readonly Surface[];
-  /** The full version of the REST API, `MAJOR.MINOR.PATCH`, sent as
-   *  `API-Version`; its major version is the REST path prefix
-   *  (`REST_API_VERSION`, default `1.0.0`). */
-  readonly restApiVersion: string;
-  /** The public URL the REST API is reachable at, without its version prefix,
-   *  that every resource `id` is built from (`PUBLIC_URL`). Required when the
-   *  REST surface is served. */
-  readonly publicUrl?: string;
+  /** Serve GraphQL: `SEARCH_API_SURFACES` (comma-separated) lists `graphql`,
+   *  as it does by default. */
+  readonly graphql: boolean;
+  /** Serve REST, configured so: `SEARCH_API_SURFACES` lists `rest`. Opt-in. */
+  readonly rest?: RestConfig;
   /** Path serving GraphQL, the playground and the SDL (`GRAPHQL_ENDPOINT`). */
   readonly graphqlEndpoint: string;
   /** Serve the playground on GET requests to the endpoint (`PLAYGROUND`). */
@@ -35,10 +29,18 @@ export interface ServerConfig {
   readonly typesense: TypesenseConnection;
 }
 
-/** An API surface the server can serve. */
-export type Surface = 'graphql' | 'rest';
+/** The REST surface’s settings. */
+export interface RestConfig {
+  /** The full version of the REST API, `MAJOR.MINOR.PATCH`, sent as
+   *  `API-Version`; its major version is the path prefix (`REST_API_VERSION`,
+   *  default `1.0.0`). */
+  readonly apiVersion: string;
+  /** The public URL the REST API is reachable at, without its version prefix,
+   *  that every resource `id` is built from (`PUBLIC_URL`, required). */
+  readonly publicUrl: string;
+}
 
-const SURFACES: readonly Surface[] = ['graphql', 'rest'];
+const SURFACES = ['graphql', 'rest'];
 
 /** Connection details of the Typesense node the engine searches. */
 export interface TypesenseConnection {
@@ -91,7 +93,7 @@ export function configFromEnvironment(
     .map((surface) => surface.trim().toLowerCase())
     .filter((surface) => surface !== '');
   for (const surface of surfaces) {
-    if (!SURFACES.includes(surface as Surface)) {
+    if (!SURFACES.includes(surface)) {
       problems.push(
         `SEARCH_API_SURFACES must list “graphql”, “rest” or both, got “${surface}”`,
       );
@@ -125,9 +127,10 @@ export function configFromEnvironment(
     schemaModulePath:
       environment['SCHEMA_MODULE'] ?? '/config/search-schema.mjs',
     port: integer('PORT', 4000)!,
-    surfaces: [...new Set(surfaces as Surface[])],
-    restApiVersion,
-    ...(publicUrl !== undefined && { publicUrl }),
+    graphql: surfaces.includes('graphql'),
+    ...(surfaces.includes('rest') && {
+      rest: { apiVersion: restApiVersion, publicUrl: publicUrl ?? '' },
+    }),
     graphqlEndpoint,
     playground: !['false', '0'].includes(
       (environment['PLAYGROUND'] ?? '').toLowerCase(),

@@ -8,8 +8,7 @@ const config: ServerConfig = {
     new URL('./fixtures/search-schema.mjs', import.meta.url),
   ),
   port: 0,
-  surfaces: ['graphql'],
-  restApiVersion: '1.0.0',
+  graphql: true,
   graphqlEndpoint: '/graphql',
   playground: true,
   // The engine is constructed but never searched in these tests, so the
@@ -19,8 +18,7 @@ const config: ServerConfig = {
 
 const PUBLIC_URL = 'https://search.example.org';
 const withRest: Partial<ServerConfig> = {
-  surfaces: ['graphql', 'rest'],
-  publicUrl: PUBLIC_URL,
+  rest: { apiVersion: '1.0.0', publicUrl: PUBLIC_URL },
 };
 
 let server: SearchApiServer | undefined;
@@ -103,12 +101,6 @@ describe('createSearchApiServer', () => {
     });
   });
 
-  it('refuses to serve REST without a public URL', async () => {
-    await expect(
-      createSearchApiServer({ ...config, surfaces: ['rest'] }),
-    ).rejects.toThrow('PUBLIC_URL is required to serve the REST surface.');
-  });
-
   it('applies the type’s queryDefaults to REST queries, in the response language', async () => {
     await boot(withRest);
     // The engine points nowhere, so the search itself fails after the policy ran.
@@ -143,8 +135,8 @@ describe('createSearchApiServer', () => {
 
   it('serves REST under the public URL’s path', async () => {
     await boot({
-      surfaces: ['rest'],
-      publicUrl: 'https://example.org/search/',
+      graphql: false,
+      rest: { apiVersion: '1.0.0', publicUrl: 'https://example.org/search/' },
     });
     const root = await fetch(baseUrl, { redirect: 'manual' });
     expect(root.headers.get('location')).toBe(`${baseUrl}/search/v1`);
@@ -152,7 +144,10 @@ describe('createSearchApiServer', () => {
   });
 
   it('serves REST alone, redirecting the root to it', async () => {
-    await boot({ surfaces: ['rest'], publicUrl: PUBLIC_URL });
+    await boot({
+      graphql: false,
+      rest: { apiVersion: '1.0.0', publicUrl: PUBLIC_URL },
+    });
     expect((await fetch(`${baseUrl}/graphql?sdl`)).status).toBe(404);
     const root = await fetch(baseUrl, { redirect: 'manual' });
     expect(root.headers.get('location')).toBe(`${baseUrl}/v1`);

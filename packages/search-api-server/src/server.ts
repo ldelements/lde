@@ -53,7 +53,7 @@ export async function createSearchApiServer(
     searchSchema,
     engineOptions,
   );
-  const graphql = config.surfaces.includes('graphql')
+  const graphql = config.graphql
     ? createSearchGraphQLHandler({
         searchSchema,
         engine,
@@ -67,12 +67,10 @@ export async function createSearchApiServer(
     : undefined;
   // The REST surface applies the same per-type policy and limits as GraphQL,
   // so the two never serve different documents from one index.
-  const restOptions = config.surfaces.includes('rest')
-    ? {
-        apiVersion: config.restApiVersion,
-        baseUrl: requirePublicUrl(config),
-      }
-    : undefined;
+  const restOptions = config.rest && {
+    apiVersion: config.rest.apiVersion,
+    baseUrl: config.rest.publicUrl,
+  };
   const rest = restOptions
     ? createSearchRestHandler({
         engine,
@@ -97,7 +95,9 @@ export async function createSearchApiServer(
         ),
       })
     : undefined;
-  const restRoot = restOptions && restApiRoot(restOptions);
+  const home = graphql
+    ? config.graphqlEndpoint
+    : restOptions && restApiRoot(restOptions);
 
   const adapter = createServerAdapter(
     (request: Request): Response | Promise<Response> => {
@@ -105,12 +105,8 @@ export async function createSearchApiServer(
       if (url.pathname === '/health') {
         return Response.json({ status: 'ok' });
       }
-      if (url.pathname === '/') {
-        return Response.redirect(
-          new URL(graphql ? config.graphqlEndpoint : restRoot!, url.origin)
-            .href,
-          302,
-        );
+      if (url.pathname === '/' && home !== undefined) {
+        return Response.redirect(new URL(home, url.origin).href, 302);
       }
       if (graphql && url.pathname === config.graphqlEndpoint) {
         return graphql(request);
@@ -139,13 +135,4 @@ export async function createSearchApiServer(
         server.closeIdleConnections();
       }),
   };
-}
-
-/** The REST surface builds every `id` from the public URL, never from the
- *  request’s `Host` header, so it refuses to start without one. */
-function requirePublicUrl(config: ServerConfig): string {
-  if (config.publicUrl === undefined) {
-    throw new Error('PUBLIC_URL is required to serve the REST surface.');
-  }
-  return config.publicUrl;
 }

@@ -13,13 +13,12 @@ try {
   const server = await createSearchApiServer(config);
   const port = await server.start();
   const served = [
-    ...(config.surfaces.includes('graphql') ? [config.graphqlEndpoint] : []),
-    ...(config.surfaces.includes('rest')
+    ...(config.graphql ? [config.graphqlEndpoint] : []),
+    ...(config.rest
       ? [
           restApiRoot({
-            apiVersion: config.restApiVersion,
-            // configFromEnvironment requires it whenever REST is served.
-            baseUrl: config.publicUrl!,
+            apiVersion: config.rest.apiVersion,
+            baseUrl: config.rest.publicUrl,
           }),
         ]
       : []),

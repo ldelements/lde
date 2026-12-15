@@ -12,8 +12,7 @@ describe('configFromEnvironment', () => {
     expect(config).toEqual({
       schemaModulePath: '/config/search-schema.mjs',
       port: 4000,
-      surfaces: ['graphql'],
-      restApiVersion: '1.0.0',
+      graphql: true,
       graphqlEndpoint: '/graphql',
       playground: true,
       maxDepth: undefined,
@@ -47,9 +46,8 @@ describe('configFromEnvironment', () => {
     expect(config).toEqual({
       schemaModulePath: '/mnt/schema.mjs',
       port: 8080,
-      surfaces: ['rest'],
-      restApiVersion: '2.1.0',
-      publicUrl: 'https://search.example.org',
+      graphql: false,
+      rest: { apiVersion: '2.1.0', publicUrl: 'https://search.example.org' },
       graphqlEndpoint: '/api/graphql',
       playground: false,
       maxDepth: 10,

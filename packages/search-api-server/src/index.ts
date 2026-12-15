@@ -6,6 +6,10 @@
 export { createSearchApiServer } from './server.js';
 export type { SearchApiServer } from './server.js';
 export { configFromEnvironment } from './config.js';
-export type { ServerConfig, Surface, TypesenseConnection } from './config.js';
+export type {
+  RestConfig,
+  ServerConfig,
+  TypesenseConnection,
+} from './config.js';
 export { loadSchemaModule } from './schema-module.js';
 export type { SchemaModule } from './schema-module.js';
