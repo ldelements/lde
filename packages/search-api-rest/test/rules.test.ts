@@ -44,9 +44,9 @@ describe('versioning', () => {
 
   it('refuses an apiVersion that is not a full version', () => {
     const { engine } = fakeEngine();
-    expect(() => createSearchRestHandler({ engine, apiVersion: '1' })).toThrow(
-      /MAJOR.MINOR.PATCH/,
-    );
+    expect(() =>
+      createSearchRestHandler({ engine, apiVersion: '1', baseUrl: BASE }),
+    ).toThrow(/MAJOR.MINOR.PATCH/);
   });
 });
 
@@ -147,6 +147,7 @@ describe('languages', () => {
     const handler = createSearchRestHandler({
       engine: stubEngine(untagged),
       apiVersion: '1.0.0',
+      baseUrl: BASE,
     });
     const response: TestResponse = await handler(
       new Request(`${BASE}/v1`, { headers: { 'accept-language': 'de' } }),
@@ -224,6 +225,7 @@ describe('errors', () => {
         },
       },
       apiVersion: '1.0.0',
+      baseUrl: BASE,
     });
     const response: TestResponse = await handler(
       new Request(`${BASE}${ENTITY}`),

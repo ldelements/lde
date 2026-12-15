@@ -133,6 +133,7 @@ describe('a schema that cannot be served as linked data', () => {
       createSearchRestHandler({
         engine: stubEngine(searchSchema(...types)),
         apiVersion: '1.0.0',
+        baseUrl: BASE,
       });
   const type = (fields: SearchType['fields'], extra = {}): SearchType => ({
     name: 'Thing',

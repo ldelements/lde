@@ -2,15 +2,15 @@
 // https://docs.nde.nl/integration-layer-api/rest/entities and the Resource and
 // Languages rules of https://docs.nde.nl/integration-layer-api/rest/resources
 import { describe, expect, it } from 'vitest';
-import { searchSchema, type SearchResult, type SearchType } from '@lde/search';
+import { searchSchema, type SearchType } from '@lde/search';
 import { createSearchRestHandler } from '../src/index.js';
 import {
   api,
   BASE,
   NIGHT_WATCH,
   REMBRANDT,
+  schema,
   stubEngine,
-  type TestResponse,
 } from './fixtures.js';
 
 const V1 = `${BASE}/v1`;
@@ -183,7 +183,30 @@ describe('an entity', () => {
     expect(queries.filter(({ type }) => type === 'Person')).toHaveLength(2);
   });
 
-  it('leaves out a served field that names no property', async () => {
+  it('drops the id of a link it has no searches left to confirm', async () => {
+    const UNLABELLED = 'https://id.example.org/people/unlabelled';
+    const hits = {
+      CreativeWork: [
+        { id: NIGHT_WATCH, document: { creator: [{ id: UNLABELLED }] } },
+      ],
+      Person: [{ id: UNLABELLED, document: {} }],
+    };
+    const types = schema.size;
+    // Every search goes to finding the entity, one per Root Type.
+    const { get, queries } = api({ maxSearches: types }, hits);
+    const body = await (await get(NIGHT_WATCH_PATH)).json();
+    expect(body.creator[0].id).toBeUndefined();
+    expect(body.creator[0].sourceId).toBe(UNLABELLED);
+    expect(queries).toHaveLength(types);
+  });
+
+  it('needs at least one search per Root Type, to find an entity', () => {
+    expect(() => api({ maxSearches: schema.size - 1 })).toThrow(
+      `maxSearches must be an integer of at least ${schema.size}, the number of Root Types, which an entity lookup searches; got ${schema.size - 1}.`,
+    );
+  });
+
+  it('refuses to serve a field that names no property', () => {
     const thing = {
       name: 'Thing',
       class: 'https://example.org/Thing',
@@ -200,32 +223,15 @@ describe('an entity', () => {
         { name: 'note', kind: 'keyword', output: true },
       ],
     } satisfies SearchType;
-    const schema = searchSchema(thing);
-    const handler = createSearchRestHandler({
-      engine: {
-        ...stubEngine(schema),
-        search: async () =>
-          ({
-            total: 1,
-            hits: [
-              {
-                id: 'https://example.org/1',
-                document: { label: { en: ['One'] }, note: 'x' },
-              },
-            ],
-            facets: {},
-          }) as unknown as SearchResult,
-      },
-      apiVersion: '1.0.0',
-    });
-    const response: TestResponse = await handler(
-      new Request(
-        `${BASE}/v1/entities/${encodeURIComponent('https://example.org/1')}`,
-      ),
+    expect(() =>
+      createSearchRestHandler({
+        engine: stubEngine(searchSchema(thing)),
+        apiVersion: '1.0.0',
+        baseUrl: BASE,
+      }),
+    ).toThrow(
+      'Field “Thing.note” names no property: its path is not one property IRI, so declare the property it serves as `iri`.',
     );
-    const body = await response.json();
-    expect(body.name).toBe('One');
-    expect(body.note).toBeUndefined();
   });
 
   it('answers 404 for an IRI no collection holds', async () => {

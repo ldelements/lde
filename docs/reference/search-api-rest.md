@@ -30,18 +30,21 @@ const rest = createSearchRestHandler({
 const response = await rest(new Request('https://search.example.org/v1'));
 ```
 
-| Option          | Default            | Meaning                                                                                                                  |
-| --------------- | ------------------ | ------------------------------------------------------------------------------------------------------------------------ |
-| `engine`        | **required**       | The engine to search; its `schema` is the one served                                                                     |
-| `apiVersion`    | **required**       | The full version, `MAJOR.MINOR.PATCH`, sent as `API-Version`; the major version is the path prefix (`/v1`)               |
-| `baseUrl`       | the request origin | The public URL every resource `id` is built from; its path is a prefix to the version, so `…/search` serves `/search/v1` |
-| `maxPageSize`   | `100`              | The largest `size` a collection page takes                                                                               |
-| `maxFacetLimit` | `100`              | The largest `size` a facet collection takes                                                                              |
-| `booleanLabels` | Yes/No, Ja/Nee     | The names of a boolean facet’s values, by language: `{ en: { true: 'Yes', false: 'No' } }`; otherwise `true` and `false` |
-| `types`         | –                  | Per-type `queryDefaults`: a function from the built query to the one the engine runs, as in GraphQL                      |
+| Option          | Default        | Meaning                                                                                                                  |
+| --------------- | -------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `engine`        | **required**   | The engine to search; its `schema` is the one served                                                                     |
+| `apiVersion`    | **required**   | The full version, `MAJOR.MINOR.PATCH`, sent as `API-Version`; the major version is the path prefix (`/v1`)               |
+| `baseUrl`       | **required**   | The public URL every resource `id` is built from; its path is a prefix to the version, so `…/search` serves `/search/v1` |
+| `maxPageSize`   | `100`          | The largest `size` a collection page takes                                                                               |
+| `maxFacetLimit` | `100`          | The largest `size` a facet collection takes                                                                              |
+| `maxSearches`   | `10`           | The most engine searches one request runs, link confirmation included; at least the number of Root Types                 |
+| `booleanLabels` | Yes/No, Ja/Nee | The names of a boolean facet’s values, by language: `{ en: { true: 'Yes', false: 'No' } }`; otherwise `true` and `false` |
+| `types`         | –              | Per-type `queryDefaults`: a function from the built query to the one the engine runs, as in GraphQL                      |
 
 The handler is built once, at startup: it generates the context and refuses
 a schema it cannot serve as linked data (see [Fields as RDF](#fields-as-rdf)).
+`baseUrl` is required because every `id` is built from it: an `id` taken from
+the request’s `Host` header would be whatever the client sent.
 
 ## Endpoints
 
@@ -116,7 +119,8 @@ field follows under its own name:
   entity: each response asks every referenced Root Type once, in batches of
   100 IRIs and through the type’s `queryDefaults`, which of its referents it
   holds. An unindexed referent keeps its `sourceId`, and its IRI as `name`
-  where it has no label. An **inline** reference is a nested object; an
+  where it has no label. When the request has used up `maxSearches`, the
+  links it could not confirm lose their `id` too. An **inline** reference is a nested object; an
   **`idOnly`** one the IRI.
 - **A boolean** the document lacks is `false`; **a date** keeps its precision
   (`1642`, `1642-06`, `1642-06-01`).
@@ -125,8 +129,9 @@ field follows under its own name:
 
 A collection with `facetable` fields links its facet collections. A facet
 collection is one page of at most `size` values (10 by default, at most
-`maxFacetLimit`), with no `next`: ask for more with a larger `size`. `page` is 400. When fewer values than `size` come back, they are all of them and
-`totalItems` counts them; otherwise the engine’s count is served as
+`maxFacetLimit`), with no `next`: ask for more with a larger `size`. `page`
+is 400. When fewer values come back than the API asked for, they are all of
+them and `totalItems` counts them; otherwise the engine’s count is served as
 `estimatedTotalItems`, since an engine may approximate it.
 
 `q` searches a facet’s values where they can be searched, and only such a
@@ -135,7 +140,8 @@ facet’s values are a closed set:
 
 - **A boolean, presence or binned facet** is fetched whole, then ordered and
   cut to `size` by the API, so it takes `orderBy` `count` or `value`, each
-  `:asc` or `:desc`, and its `totalItems` is exact. Bins are listed low to
+  `:asc` or `:desc`, and its `totalItems` is exact – unless it has more values
+  than `maxFacetLimit`, the most the API fetches. Bins are listed low to
   high by default, booleans by count.
 - **Any other facet** is capped by count, so it takes only `count:desc`, its
   default: ordering the cap by value would serve the most frequent values
@@ -190,9 +196,11 @@ The context maps every term to an IRI, so a response expands to RDF:
 The handler refuses a schema it cannot map: a field named `id`, `type` or
 `sourceId`, a field named `name` that is not the label field, or a Root Type
 named after a resource type (`Page`, `Collection`, …). A label field called
-`name` maps `name` to its own property, untagged. An `output` field with
-neither a path nor an `iri` – one populated outside the projection – has no
-property to map to, so REST leaves it out; GraphQL still serves it.
+`name` maps `name` to its own property, untagged. It also refuses an `output`
+field whose `path` is not one property IRI and that declares no `iri`: a
+derived or `from` field, a property path, or one populated outside the
+projection. GraphQL doesn’t need the `iri`, so `@lde/search` leaves it
+optional.
 
 ## Collections and stored filters
 

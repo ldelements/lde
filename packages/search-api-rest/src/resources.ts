@@ -49,6 +49,8 @@ export interface Api {
   readonly languages: readonly string[];
   readonly maxPageSize: number;
   readonly maxFacetLimit: number;
+  /** The most engine searches one request may run. */
+  readonly maxSearches: number;
   /** Labels of a boolean facet’s values, by language. */
   readonly booleanLabels: Readonly<
     Record<string, { readonly true: string; readonly false: string }>
@@ -66,6 +68,9 @@ export interface Scope extends Rendering {
   /** The versioned base URI every resource URI starts with, e.g.
    *  `https://example.org/v1`. */
   readonly base: string;
+  /** The engine searches this request may still run, out of
+   *  {@link Api.maxSearches}. */
+  readonly searches: { remaining: number };
 }
 
 /** The page size of a collection that names none. */
@@ -136,7 +141,7 @@ export async function collection(
   const pageUriTemplate = `${collectionId}${selection.size > 0 ? '{&page}' : '{?page}'}`;
 
   const offset = (page - 1) * size;
-  const result = await search(api, searchType, {
+  const result = await search(api, scope, searchType, {
     text,
     where: [],
     orderBy,
@@ -298,26 +303,27 @@ export async function facetCollection(
   }
 
   const facetQueries = text === undefined ? undefined : { [name]: text };
-  const result = await search(api, searchType, {
+  // A closed facet is fetched whole, to be ordered and cut here; an open
+  // one is capped by the engine, by count.
+  const fetched = closed ? api.maxFacetLimit : size;
+  const result = await search(api, scope, searchType, {
     where: [],
     orderBy: [],
     limit: 0,
     offset: 0,
     facets: [name],
-    // A closed facet is fetched whole, to be ordered and cut here; an open
-    // one is capped by the engine, by count.
-    facetLimits: { [name]: closed ? api.maxFacetLimit : size },
+    facetLimits: { [name]: fetched },
     ...(facetQueries && { facetQueries }),
     locale: scope.language,
   });
   const counted = result.facets[name];
   const all = counted?.buckets ?? [];
   const buckets = sortBuckets(all, ordering).slice(0, size);
-  // A closed facet, or fewer values than asked for, is all of them: an exact
-  // count. Past an open facet’s cap only the engine’s count is known, which
-  // the port allows to be an estimate.
+  // Fewer values than fetched is all of them: an exact count. Past the cap –
+  // an open facet’s, or a closed one with more bins than maxFacetLimit – only
+  // the engine’s count is known, which the port allows to be an estimate.
   const total =
-    closed || all.length < size
+    all.length < fetched
       ? { totalItems: all.length }
       : counted?.totalValues !== undefined
         ? { estimatedTotalItems: counted.totalValues }
@@ -352,7 +358,7 @@ export async function entityResource(
   const types = [...api.collections.values()];
   const results = await Promise.all(
     types.map((searchType) =>
-      search(api, searchType, {
+      search(api, scope, searchType, {
         where: [filterOn({ field: ID_FIELD, in: [iri] })],
         orderBy: [],
         limit: 1,
@@ -382,15 +388,13 @@ export async function entityResource(
  * Drop the `id` of every link whose entity the API does not serve, so each
  * `id` a response holds dereferences. Asks each linked Root Type once, for
  * the IRIs of the response in batches, through the type’s policy – exactly
- * what the entity endpoint would answer.
+ * what the entity endpoint would answer. Stops asking when the request has
+ * used up its searches ({@link Api.maxSearches}): a link it could not
+ * confirm loses its `id` too.
  */
-export async function confirmLinks(
-  api: Api,
-  links: readonly Link[],
-  language: string,
-): Promise<void> {
+export async function confirmLinks(api: Api, scope: Scope): Promise<void> {
   const byType = new Map<RootType, Link[]>();
-  for (const link of links) {
+  for (const link of scope.links) {
     const typeLinks = byType.get(link.type);
     if (typeLinks === undefined) byType.set(link.type, [link]);
     else typeLinks.push(link);
@@ -399,15 +403,19 @@ export async function confirmLinks(
     [...byType].map(async ([type, typeLinks]) => {
       const iris = [...new Set(typeLinks.map((link) => link.iri))];
       const found = new Set<string>();
-      for (let start = 0; start < iris.length; start += LINK_BATCH) {
+      for (
+        let start = 0;
+        start < iris.length && scope.searches.remaining > 0;
+        start += LINK_BATCH
+      ) {
         const batch = iris.slice(start, start + LINK_BATCH);
-        const result = await search(api, type, {
+        const result = await search(api, scope, type, {
           where: [filterOn({ field: ID_FIELD, in: batch })],
           orderBy: [],
           limit: batch.length,
           offset: 0,
           facets: [],
-          locale: language,
+          locale: scope.language,
         });
         for (const hit of result.hits) found.add(hit.id);
       }
@@ -643,7 +651,16 @@ function withQuery(uri: string, query: URLSearchParams): string {
  * the page it asked for and the facets it counts. A policy may narrow and
  * order, never move the page a URI names.
  */
-function search(api: Api, searchType: RootType, query: SearchQuery) {
+function search(
+  api: Api,
+  scope: Scope,
+  searchType: RootType,
+  query: SearchQuery,
+) {
+  if (scope.searches.remaining <= 0) {
+    throw new Error(`The request ran out of its ${api.maxSearches} searches.`);
+  }
+  scope.searches.remaining--;
   const { limit, offset, facets, facetLimits, facetQueries } = query;
   return api.engine.search(searchType, {
     ...api.queryDefaults(searchType)(query),

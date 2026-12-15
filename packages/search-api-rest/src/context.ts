@@ -82,17 +82,14 @@ const RESOURCE_PROPERTIES: Readonly<Record<string, unknown>> = {
 const LANGUAGE_STRING_CONTEXT = { value: '@value', language: '@language' };
 
 /**
- * The fields of a type this API serves: its `output` fields that name a
- * property ({@link propertyIriOf}). A field populated outside the projection,
- * with neither a path nor an `iri`, has no property to map to in the context,
- * so it is left out of every resource rather than served as plain JSON.
+ * The fields of a type this API serves: its `output` fields. Each must name a
+ * property ({@link propertyIriOf}) – {@link buildContext} refuses one that
+ * does not, at boot.
  */
 export function servedFields(searchType: SearchType): readonly SearchField[] {
   let served = servedFieldsByType.get(searchType);
   if (served === undefined) {
-    served = outputFields(searchType).filter(
-      (field) => propertyIriOf(field) !== undefined,
-    );
+    served = outputFields(searchType);
     servedFieldsByType.set(searchType, served);
   }
   return served;
@@ -112,9 +109,9 @@ export type JsonLdContext = { readonly '@context': Record<string, unknown> };
  * lets two types serve one field name from different properties, and a field
  * shadow a term of the specification inside an entity only.
  *
- * Throws on a schema that cannot be served as linked data: a field taking a
- * term every entity carries, or a Root Type named like one of the
- * specification’s resource types.
+ * Throws on a schema that cannot be served as linked data: a served field
+ * that names no property, a field taking a term every entity carries, or a
+ * Root Type named like one of the specification’s resource types.
  */
 export function buildContext(schema: SearchSchema): JsonLdContext {
   const context: Record<string, unknown> = {
@@ -171,17 +168,23 @@ function fieldTerms(
         `Field “${[...path, field.name].join('.')}” takes a term every entity carries; rename it.`,
       );
     }
-    terms[field.name] = fieldTerm(field, schema, [...path, field.name]);
+    const iri = propertyIriOf(field);
+    if (iri === undefined) {
+      throw new Error(
+        `Field “${[...path, field.name].join('.')}” names no property: its path is not one property IRI, so declare the property it serves as \`iri\`.`,
+      );
+    }
+    terms[field.name] = fieldTerm(field, iri, schema, [...path, field.name]);
   }
   return terms;
 }
 
 function fieldTerm(
   field: SearchField,
+  iri: string,
   schema: SearchSchema,
   path: readonly string[],
 ): Record<string, unknown> {
-  const iri = propertyIriOf(field)!;
   if (field.kind === 'text') {
     return { '@id': iri, '@context': LANGUAGE_STRING_CONTEXT };
   }

@@ -203,6 +203,15 @@ describe('a facet collection', () => {
     expect(body.estimatedTotalItems).toBeUndefined();
   });
 
+  it('estimates the count of a closed facet with more values than it fetches', async () => {
+    const { get, queries } = api({ maxFacetLimit: 2 });
+    const body = await (
+      await get('/v1/collections/creative-works/facets/hasImage')
+    ).json();
+    expect(queries[0]!.query.facetLimits).toEqual({ hasImage: 2 });
+    expect(body.totalItems).toBeUndefined();
+  });
+
   it('links a referent to its entity only where the entity is served', async () => {
     const [found, unknown] = (await facet('creator')).items;
     expect(found.value.id).toBeDefined();

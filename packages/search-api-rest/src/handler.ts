@@ -54,14 +54,22 @@ export interface SearchRestHandlerOptions {
    * The absolute URL the API is reachable at, without the version prefix –
    * `https://api.example.org`, or `https://example.org/search` behind a proxy
    * that mounts it under a path. Every `id` is built from it, so resources
-   * stay dereferenceable whatever host or path the request arrived on. Unset,
-   * the request’s own origin.
+   * stay dereferenceable whatever host or path the request arrived on – never
+   * built from the request’s `Host` header, which a client controls.
    */
-  readonly baseUrl?: string;
+  readonly baseUrl: string;
   /** The largest page a collection serves (`size`). @default 100 */
   readonly maxPageSize?: number;
   /** The most values a facet collection serves (`size`). @default 100 */
   readonly maxFacetLimit?: number;
+  /**
+   * The most engine searches one request may run: the resource’s own – one
+   * per Root Type for an entity, whose IRI names no type – then those that
+   * confirm the response’s links, in batches of 100 IRIs per linked type. A
+   * link left unconfirmed when the searches run out loses its `id`. At least
+   * the number of Root Types. @default 10
+   */
+  readonly maxSearches?: number;
   /**
    * The names of a boolean facet’s values, by language tag: `{ en: { true:
    * 'Yes', false: 'No' } }`. A response language without labels names them
@@ -115,8 +123,7 @@ export function createSearchRestHandler(
   const { engine } = options;
   const schema = engine.schema as SearchSchema;
   const prefix = restApiRoot(options);
-  const baseUrl =
-    options.baseUrl === undefined ? undefined : new URL(options.baseUrl);
+  const base = `${new URL(options.baseUrl).origin}${prefix}`;
 
   const api: Api = {
     engine,
@@ -124,14 +131,19 @@ export function createSearchRestHandler(
     languages: supportedLanguages(schema),
     maxPageSize: positive('maxPageSize', options.maxPageSize ?? 100),
     maxFacetLimit: positive('maxFacetLimit', options.maxFacetLimit ?? 100),
+    maxSearches: atLeast(
+      'maxSearches',
+      options.maxSearches ?? 10,
+      schema.size,
+      'the number of Root Types, which an entity lookup searches',
+    ),
     booleanLabels: options.booleanLabels ?? DEFAULT_BOOLEAN_LABELS,
     collections: collectionPaths(schema),
     queryDefaults: (searchType) =>
       options.types?.[searchType.name]?.queryDefaults ?? ((query) => query),
   };
   const context = JSON.stringify(buildContext(schema));
-  // By base URI: one, given a baseUrl, else one per origin the API answers on.
-  const openApiDocuments = new Map<string, string>();
+  let openApiDocument: string | undefined;
   const headers = (extra: Record<string, string> = {}) => ({
     'access-control-allow-origin': '*',
     'access-control-expose-headers': 'API-Version, Content-Language',
@@ -142,7 +154,6 @@ export function createSearchRestHandler(
 
   return async (request: Request): Promise<Response> => {
     const url = new URL(request.url);
-    const base = `${(baseUrl ?? url).origin}${prefix}`;
     // Problem Details, typed by a URI under the API that names the kind of
     // problem: its title in kebab case, such as `/v1/problems/not-found`.
     const problem = (status: number, title: string, detail: string) =>
@@ -204,7 +215,7 @@ export function createSearchRestHandler(
         );
       }
       if ('body' in route) {
-        return respond(request, route.body(base), mediaType, headers());
+        return respond(request, route.body(), mediaType, headers());
       }
       const language = negotiateLanguage(
         request.headers.get('accept-language'),
@@ -223,9 +234,10 @@ export function createSearchRestHandler(
         language,
         entityUri: (iri) => `${base}/entities/${encodeURIComponent(iri)}`,
         links: [],
+        searches: { remaining: api.maxSearches },
       };
       const resource = await route.resource(scope, url.searchParams);
-      await confirmLinks(api, scope.links, language);
+      await confirmLinks(api, scope);
       return respond(
         request,
         JSON.stringify(resource),
@@ -263,16 +275,10 @@ export function createSearchRestHandler(
     if (first === 'openapi.json' && second === undefined) {
       return {
         mediaTypes: [OPENAPI, JSON_TYPE],
-        body: (base) => {
-          let document = openApiDocuments.get(base);
-          if (document === undefined) {
-            document = JSON.stringify(
-              buildOpenApi(api, options.apiVersion, base),
-            );
-            openApiDocuments.set(base, document);
-          }
-          return document;
-        },
+        body: () =>
+          (openApiDocument ??= JSON.stringify(
+            buildOpenApi(api, options.apiVersion, base),
+          )),
       };
     }
     if (first === 'entities' && second !== undefined && third === undefined) {
@@ -302,7 +308,7 @@ export function createSearchRestHandler(
 }
 
 /**
- * The path the API root is served at: the path of `baseUrl`, if any, then
+ * The path the API root is served at: the path of `baseUrl`, then
  * `/v{major}` – `/v1`, or `/search/v1` for `https://example.org/search`.
  * Throws when `apiVersion` is not `MAJOR.MINOR.PATCH`.
  */
@@ -315,15 +321,14 @@ export function restApiRoot(
       `apiVersion must be a full version, MAJOR.MINOR.PATCH; got “${options.apiVersion}”.`,
     );
   }
-  const path =
-    options.baseUrl === undefined ? '' : new URL(options.baseUrl).pathname;
+  const path = new URL(options.baseUrl).pathname;
   return `${path.replace(/\/+$/, '')}/v${major}`;
 }
 
 /** One endpoint: the media types it serves, and either a fixed body or a
  *  resource built per request. */
 type Route = { readonly mediaTypes: readonly string[] } & (
-  | { readonly body: (base: string) => string }
+  | { readonly body: () => string }
   | {
       readonly resource: (scope: Scope, parameters: URLSearchParams) => unknown;
     }
@@ -388,8 +393,19 @@ function collectionPaths(schema: SearchSchema): Map<string, RootType> {
 }
 
 function positive(name: string, value: number): number {
-  if (!Number.isInteger(value) || value < 1) {
-    throw new Error(`${name} must be a positive integer; got ${value}.`);
+  return atLeast(name, value, 1);
+}
+
+function atLeast(
+  name: string,
+  value: number,
+  minimum: number,
+  reason?: string,
+): number {
+  if (!Number.isInteger(value) || value < minimum) {
+    throw new Error(
+      `${name} must be an integer of at least ${minimum}${reason === undefined ? '' : `, ${reason}`}; got ${value}.`,
+    );
   }
   return value;
 }

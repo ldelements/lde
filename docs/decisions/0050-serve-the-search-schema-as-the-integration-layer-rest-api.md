@@ -26,12 +26,21 @@ JSON-LD context.
 A new package, `@lde/search-api-rest`, serves the schema over any
 `SearchEngine` as a Fetch handler, the way `@lde/search-api-graphql` does. A
 separate package, so a REST-only consumer carries no GraphQL. The server hosts
-both and serves the ones `SEARCH_API_SURFACES` lists, both by default.
+both and serves the ones `SEARCH_API_SURFACES` lists: GraphQL by default, REST
+on request, so REST’s demands on a schema never stop a GraphQL-only deployment
+from starting.
 
-- **`@lde/search` gains `label` on a type and `iri` on a field.** A served field
-  that reads no single property must declare `iri`; `searchSchema` refuses one
-  that does not. That is a breaking change for such schemas, made at the source
-  rather than discovered when a context is generated.
+- **`@lde/search` gains `label` on a type and an optional `iri` on a field.**
+  The REST handler refuses at startup a served field that reads no single
+  property and declares no `iri`. The rule lives in REST, not in
+  `searchSchema`, because GraphQL doesn’t need it: the core should not carry a
+  rule that exists for one surface, and one that follows a spec LDE doesn’t
+  control.
+- **Ids are built from a configured `baseUrl`**, never from the request’s
+  `Host` header, which a client controls.
+- **A request runs at most `maxSearches` engine searches** (10 by default),
+  like GraphQL’s cap. Link confirmation stops when they run out, and the
+  links it couldn’t confirm lose their `id`.
 - **The context is generated from the schema when the handler is built, and
   served at `/v1/context.json`.** Not at build time through a CLI: the schema
   module is loaded at boot anyway, and an artifact could drift from it. A schema
@@ -81,6 +90,13 @@ both and serves the ones `SEARCH_API_SURFACES` lists, both by default.
   Because each Root Type is one collection at `/collections/{collection}`, a
   stored filter can later become a sub-collection under it without moving any
   existing resource.
+- The package follows one organisation’s specification, which is still
+  changing, yet lives in LDE under a generic name. Both production users want
+  it, and the monorepo’s CI tests the indexer, `@lde/search` and both surfaces
+  together, which a package in another repository would lose until LDE
+  promises a stable index layout. A revision of the specification releases
+  only this package. Moving it out is worth reconsidering when the search
+  family reaches 1.0.
 - Advanced search (CQL2 `search`, `context`), queryables and suggestions are
   not served yet.
 - Names the API invents (“Collections”, “Facets”) are English for
