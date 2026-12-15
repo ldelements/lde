@@ -70,6 +70,7 @@ export async function createSearchApiServer(
   const restOptions = config.rest && {
     apiVersion: config.rest.apiVersion,
     baseUrl: config.rest.publicUrl,
+    vocabulary: config.rest.vocabulary,
   };
   const rest = restOptions
     ? createSearchRestHandler({

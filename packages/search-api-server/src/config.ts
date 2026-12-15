@@ -38,6 +38,9 @@ export interface RestConfig {
   /** The public URL the REST API is reachable at, without its version prefix,
    *  that every resource `id` is built from (`PUBLIC_URL`, required). */
   readonly publicUrl: string;
+  /** The namespace the REST API’s own terms are minted in
+   *  (`REST_VOCABULARY`); the handler’s default, LDE’s, when absent. */
+  readonly vocabulary?: string;
 }
 
 const SURFACES = ['graphql', 'rest'];
@@ -116,6 +119,7 @@ export function configFromEnvironment(
   } else if (!URL.canParse(publicUrl)) {
     problems.push(`PUBLIC_URL must be an absolute URL, got “${publicUrl}”`);
   }
+  const vocabulary = environment['REST_VOCABULARY'] || undefined;
   const protocol = environment['TYPESENSE_PROTOCOL'] ?? 'http';
   if (protocol !== 'http' && protocol !== 'https') {
     problems.push(
@@ -129,7 +133,11 @@ export function configFromEnvironment(
     port: integer('PORT', 4000)!,
     graphql: surfaces.includes('graphql'),
     ...(surfaces.includes('rest') && {
-      rest: { apiVersion: restApiVersion, publicUrl: publicUrl ?? '' },
+      rest: {
+        apiVersion: restApiVersion,
+        publicUrl: publicUrl ?? '',
+        ...(vocabulary !== undefined && { vocabulary }),
+      },
     }),
     graphqlEndpoint,
     playground: !['false', '0'].includes(

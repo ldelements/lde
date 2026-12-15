@@ -122,6 +122,7 @@ an additional source for the same schema.
 | `PORT`                | `4000`                      | TCP port the server binds                          |
 | `SEARCH_API_SURFACES` | `graphql`                   | The surfaces to serve: `graphql`, `rest` or both   |
 | `REST_API_VERSION`    | `1.0.0`                     | REST `API-Version`; its major is the path prefix   |
+| `REST_VOCABULARY`     | LDE’s namespace             | Namespace of the REST API’s own terms              |
 | `PUBLIC_URL`          | required with `rest`        | Public URL REST resource ids are built from        |
 | `GRAPHQL_ENDPOINT`    | `/graphql`                  | Path serving GraphQL, the playground and the SDL   |
 | `PLAYGROUND`          | `true`                      | Serve the playground on GET (`false`/`0` disables) |
