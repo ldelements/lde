@@ -67,11 +67,16 @@ export async function createSearchApiServer(
     : undefined;
   // The REST surface applies the same per-type policy and limits as GraphQL,
   // so the two never serve different documents from one index.
-  const rest = config.surfaces.includes('rest')
+  const restOptions = config.surfaces.includes('rest')
+    ? {
+        apiVersion: config.restApiVersion,
+        baseUrl: requirePublicUrl(config),
+      }
+    : undefined;
+  const rest = restOptions
     ? createSearchRestHandler({
         engine,
-        apiVersion: config.restApiVersion,
-        baseUrl: config.publicUrl,
+        ...restOptions,
         maxPageSize: schemaOptions?.maxPerPage,
         maxFacetLimit: schemaOptions?.maxFacetLimit,
         types: Object.fromEntries(
@@ -92,10 +97,7 @@ export async function createSearchApiServer(
         ),
       })
     : undefined;
-  const restRoot = restApiRoot({
-    apiVersion: config.restApiVersion,
-    baseUrl: config.publicUrl,
-  });
+  const restRoot = restOptions && restApiRoot(restOptions);
 
   const adapter = createServerAdapter(
     (request: Request): Response | Promise<Response> => {
@@ -105,7 +107,8 @@ export async function createSearchApiServer(
       }
       if (url.pathname === '/') {
         return Response.redirect(
-          new URL(graphql ? config.graphqlEndpoint : restRoot, url.origin).href,
+          new URL(graphql ? config.graphqlEndpoint : restRoot!, url.origin)
+            .href,
           302,
         );
       }
@@ -136,4 +139,13 @@ export async function createSearchApiServer(
         server.closeIdleConnections();
       }),
   };
+}
+
+/** The REST surface builds every `id` from the public URL, never from the
+ *  request’s `Host` header, so it refuses to start without one. */
+function requirePublicUrl(config: ServerConfig): string {
+  if (config.publicUrl === undefined) {
+    throw new Error('PUBLIC_URL is required to serve the REST surface.');
+  }
+  return config.publicUrl;
 }

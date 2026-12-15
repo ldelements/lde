@@ -12,7 +12,7 @@ describe('configFromEnvironment', () => {
     expect(config).toEqual({
       schemaModulePath: '/config/search-schema.mjs',
       port: 4000,
-      surfaces: ['graphql', 'rest'],
+      surfaces: ['graphql'],
       restApiVersion: '1.0.0',
       graphqlEndpoint: '/graphql',
       playground: true,
@@ -98,6 +98,15 @@ describe('configFromEnvironment', () => {
     expect(() =>
       configFromEnvironment({ ...minimal, GRAPHQL_ENDPOINT: 'graphql' }),
     ).toThrowError(/GRAPHQL_ENDPOINT must be an absolute path/);
+  });
+
+  it('requires a public URL to serve REST', () => {
+    expect(() =>
+      configFromEnvironment({
+        ...minimal,
+        SEARCH_API_SURFACES: 'graphql,rest',
+      }),
+    ).toThrowError(/PUBLIC_URL is required to serve the REST surface/);
   });
 
   it('refuses an empty surface list', () => {

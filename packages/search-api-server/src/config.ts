@@ -11,15 +11,15 @@ export interface ServerConfig {
   /** TCP port the HTTP server binds (`PORT`). */
   readonly port: number;
   /** The API surfaces to serve (`SEARCH_API_SURFACES`, comma-separated):
-   *  GraphQL, REST or both. Both by default. */
+   *  GraphQL, REST or both. GraphQL only by default: REST is opt-in. */
   readonly surfaces: readonly Surface[];
   /** The full version of the REST API, `MAJOR.MINOR.PATCH`, sent as
    *  `API-Version`; its major version is the REST path prefix
    *  (`REST_API_VERSION`, default `1.0.0`). */
   readonly restApiVersion: string;
   /** The public URL the REST API is reachable at, without its version prefix,
-   *  that every resource `id` is built from (`PUBLIC_URL`). Unset, the
-   *  request’s own origin – wrong behind a proxy that rewrites the host. */
+   *  that every resource `id` is built from (`PUBLIC_URL`). Required when the
+   *  REST surface is served. */
   readonly publicUrl?: string;
   /** Path serving GraphQL, the playground and the SDL (`GRAPHQL_ENDPOINT`). */
   readonly graphqlEndpoint: string;
@@ -86,7 +86,7 @@ export function configFromEnvironment(
       `GRAPHQL_ENDPOINT must be an absolute path, got “${graphqlEndpoint}”`,
     );
   }
-  const surfaces = (environment['SEARCH_API_SURFACES'] ?? SURFACES.join(','))
+  const surfaces = (environment['SEARCH_API_SURFACES'] ?? 'graphql')
     .split(',')
     .map((surface) => surface.trim().toLowerCase())
     .filter((surface) => surface !== '');
@@ -107,7 +107,11 @@ export function configFromEnvironment(
     );
   }
   const publicUrl = environment['PUBLIC_URL'] || undefined;
-  if (publicUrl !== undefined && !URL.canParse(publicUrl)) {
+  if (publicUrl === undefined) {
+    if (surfaces.includes('rest')) {
+      problems.push('PUBLIC_URL is required to serve the REST surface');
+    }
+  } else if (!URL.canParse(publicUrl)) {
     problems.push(`PUBLIC_URL must be an absolute URL, got “${publicUrl}”`);
   }
   const protocol = environment['TYPESENSE_PROTOCOL'] ?? 'http';

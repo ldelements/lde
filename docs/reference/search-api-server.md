@@ -120,9 +120,9 @@ an additional source for the same schema.
 | --------------------- | --------------------------- | -------------------------------------------------- |
 | `SCHEMA_MODULE`       | `/config/search-schema.mjs` | Path of the mounted schema-declaration module      |
 | `PORT`                | `4000`                      | TCP port the server binds                          |
-| `SEARCH_API_SURFACES` | `graphql,rest`              | The surfaces to serve: `graphql`, `rest` or both   |
+| `SEARCH_API_SURFACES` | `graphql`                   | The surfaces to serve: `graphql`, `rest` or both   |
 | `REST_API_VERSION`    | `1.0.0`                     | REST `API-Version`; its major is the path prefix   |
-| `PUBLIC_URL`          | the request origin          | Public URL REST resource ids are built from        |
+| `PUBLIC_URL`          | required with `rest`        | Public URL REST resource ids are built from        |
 | `GRAPHQL_ENDPOINT`    | `/graphql`                  | Path serving GraphQL, the playground and the SDL   |
 | `PLAYGROUND`          | `true`                      | Serve the playground on GET (`false`/`0` disables) |
 | `MAX_DEPTH`           | handler default (15)        | Query depth cap                                    |
@@ -143,7 +143,8 @@ loop.
   headers, so a docs site can `<iframe>` it as a live client).
 - `GET /graphql?sdl` – the printed SDL: the contract without a running
   introspection query.
-- `GET /v1/…` – the [REST API](./search-api-rest#endpoints): collections,
+- `GET /v1/…` – the [REST API](./search-api-rest#endpoints), when
+  `SEARCH_API_SURFACES` lists `rest`: collections,
   entities, facets, the JSON-LD context and the OpenAPI document. It applies
   the schema module’s `schemaOptions` as GraphQL does: `maxPerPage` caps a
   page, `maxFacetLimit` a facet collection, and each type’s `queryDefaults`
@@ -152,7 +153,11 @@ loop.
 - `GET /` – redirects to the GraphQL endpoint, or to `/v1` when only REST is
   served.
 
-With `SEARCH_API_SURFACES=rest`, `/graphql` is 404; with `graphql`, `/v1` is.
+REST is opt-in: it needs `PUBLIC_URL`, and an `iri` on every served field
+whose `path` names no single property (see
+[Fields as RDF](./search-api-rest#fields-as-rdf)), which a GraphQL-only
+deployment never has to declare. With `SEARCH_API_SURFACES=rest`, `/graphql`
+is 404; with the default `graphql`, `/v1` is.
 
 ## Building the image
 

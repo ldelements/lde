@@ -18,7 +18,8 @@ try {
       ? [
           restApiRoot({
             apiVersion: config.restApiVersion,
-            baseUrl: config.publicUrl,
+            // configFromEnvironment requires it whenever REST is served.
+            baseUrl: config.publicUrl!,
           }),
         ]
       : []),

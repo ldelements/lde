@@ -21,7 +21,7 @@ export default mergeConfig(
           autoUpdate: true,
           functions: 100,
           lines: 100,
-          branches: 97.05,
+          branches: 97.36,
           statements: 100,
         },
       },

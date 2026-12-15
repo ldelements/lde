@@ -8,7 +8,7 @@ const config: ServerConfig = {
     new URL('./fixtures/search-schema.mjs', import.meta.url),
   ),
   port: 0,
-  surfaces: ['graphql', 'rest'],
+  surfaces: ['graphql'],
   restApiVersion: '1.0.0',
   graphqlEndpoint: '/graphql',
   playground: true,
@@ -17,7 +17,13 @@ const config: ServerConfig = {
   typesense: { host: 'localhost', port: 1, protocol: 'http', apiKey: 'none' },
 };
 
-let server: SearchApiServer;
+const PUBLIC_URL = 'https://search.example.org';
+const withRest: Partial<ServerConfig> = {
+  surfaces: ['graphql', 'rest'],
+  publicUrl: PUBLIC_URL,
+};
+
+let server: SearchApiServer | undefined;
 let baseUrl: string;
 
 async function boot(overrides: Partial<ServerConfig> = {}): Promise<void> {
@@ -26,7 +32,10 @@ async function boot(overrides: Partial<ServerConfig> = {}): Promise<void> {
   baseUrl = `http://localhost:${port}`;
 }
 
-afterEach(() => server.stop());
+afterEach(async () => {
+  await server?.stop();
+  server = undefined;
+});
 
 describe('createSearchApiServer', () => {
   it('answers the liveness endpoint', async () => {
@@ -83,19 +92,25 @@ describe('createSearchApiServer', () => {
     expect(response.status).toBe(404);
   });
 
-  it('serves REST beside GraphQL', async () => {
-    await boot();
+  it('serves REST beside GraphQL, with ids under the public URL', async () => {
+    await boot(withRest);
     const response = await fetch(`${baseUrl}/v1/collections`);
     expect(response.status).toBe(200);
     expect(response.headers.get('api-version')).toBe('1.0.0');
     expect(await response.json()).toMatchObject({
-      id: `${baseUrl}/v1/collections`,
-      items: [{ id: `${baseUrl}/v1/collections/datasets`, name: 'Dataset' }],
+      id: `${PUBLIC_URL}/v1/collections`,
+      items: [{ id: `${PUBLIC_URL}/v1/collections/datasets`, name: 'Dataset' }],
     });
   });
 
+  it('refuses to serve REST without a public URL', async () => {
+    await expect(
+      createSearchApiServer({ ...config, surfaces: ['rest'] }),
+    ).rejects.toThrow('PUBLIC_URL is required to serve the REST surface.');
+  });
+
   it('applies the type’s queryDefaults to REST queries, in the response language', async () => {
-    await boot();
+    await boot(withRest);
     // The engine points nowhere, so the search itself fails after the policy ran.
     const logged = vi.spyOn(console, 'error').mockReturnValue(undefined);
     const response = await fetch(`${baseUrl}/v1/collections/datasets`, {
@@ -109,14 +124,8 @@ describe('createSearchApiServer', () => {
     logged.mockRestore();
   });
 
-  it('builds REST ids from the public URL', async () => {
-    await boot({ publicUrl: 'https://search.example.org' });
-    const response = await fetch(`${baseUrl}/v1`);
-    expect((await response.json()).id).toBe('https://search.example.org/v1');
-  });
-
   it('keeps an encoded slash inside its path segment', async () => {
-    await boot();
+    await boot(withRest);
     const response = await fetch(
       `${baseUrl}/v1/collections/datasets/facets/a%2Fb`,
     );
@@ -126,8 +135,8 @@ describe('createSearchApiServer', () => {
     );
   });
 
-  it('serves GraphQL alone when REST is switched off', async () => {
-    await boot({ surfaces: ['graphql'] });
+  it('serves GraphQL alone by default', async () => {
+    await boot();
     expect((await fetch(`${baseUrl}/v1/collections`)).status).toBe(404);
     expect((await fetch(`${baseUrl}/graphql?sdl`)).status).toBe(200);
   });
@@ -143,7 +152,7 @@ describe('createSearchApiServer', () => {
   });
 
   it('serves REST alone, redirecting the root to it', async () => {
-    await boot({ surfaces: ['rest'] });
+    await boot({ surfaces: ['rest'], publicUrl: PUBLIC_URL });
     expect((await fetch(`${baseUrl}/graphql?sdl`)).status).toBe(404);
     const root = await fetch(baseUrl, { redirect: 'manual' });
     expect(root.headers.get('location')).toBe(`${baseUrl}/v1`);
