@@ -1,3 +1,9 @@
+## 0.29.2 (2026-12-16)
+
+### 🧱 Updated Dependencies
+
+- Updated @lde/pipeline to 0.55.1
+
 ## 0.29.1 (2026-12-11)
 
 ### 🩹 Fixes

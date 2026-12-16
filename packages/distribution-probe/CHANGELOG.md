@@ -1,3 +1,9 @@
+## 0.9.1 (2026-12-16)
+
+### 🩹 Fixes
+
+- **distribution-probe:** send dataset parameters in the form body, not the URL ([#1178](https://github.com/ldelements/lde/pull/1178))
+
 ## 0.9.0 (2026-12-10)
 
 ### 🧱 Updated Dependencies

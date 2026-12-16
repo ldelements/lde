@@ -1,3 +1,9 @@
+## 0.9.1 (2026-12-16)
+
+### 🧱 Updated Dependencies
+
+- Updated @lde/distribution-probe to 0.9.1
+
 ## 0.9.0 (2026-12-10)
 
 ### 🚀 Features

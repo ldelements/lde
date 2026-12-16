@@ -1,3 +1,10 @@
+## 0.55.1 (2026-12-16)
+
+### 🧱 Updated Dependencies
+
+- Updated @lde/distribution-health to 0.11.1
+- Updated @lde/distribution-probe to 0.9.1
+
 ## 0.55.0 (2026-12-11)
 
 ### 🚀 Features

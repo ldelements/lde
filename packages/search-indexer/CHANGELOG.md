@@ -1,3 +1,12 @@
+## 0.61.1 (2026-12-16)
+
+### 🧱 Updated Dependencies
+
+- Updated @lde/pipeline-console-reporter to 0.46.1
+- Updated @lde/search-typesense to 0.73.1
+- Updated @lde/search-pipeline to 0.71.1
+- Updated @lde/pipeline to 0.55.1
+
 ## 0.61.0 (2026-12-11)
 
 ### 🧱 Updated Dependencies
