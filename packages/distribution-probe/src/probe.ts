@@ -3,7 +3,11 @@ import {
   mapHostLimited,
   positiveIntOrDefault,
 } from '@lde/host-limiter';
-import { compressionMediaTypes, Distribution } from '@lde/dataset';
+import {
+  assertSafeIri,
+  compressionMediaTypes,
+  Distribution,
+} from '@lde/dataset';
 import { rdfParser } from 'rdf-parse';
 import {
   FetchDocumentLoader,
@@ -31,7 +35,10 @@ export interface ProbeOptions {
    * SPARQL query to use when probing a SPARQL endpoint. The query’s type
    * (`ASK` / `SELECT` / `CONSTRUCT` / `DESCRIBE`) determines the `Accept`
    * header and the response validation strategy. Ignored for data-dump
-   * distributions. Defaults to `SELECT * { ?s ?p ?o } LIMIT 1`.
+   * distributions. Defaults to `SELECT * { ?s ?p ?o } LIMIT 1`; for a
+   * distribution with a {@link Distribution.namedGraph | named graph}, the
+   * default selects one triple `FROM` that graph, and the probe fails with
+   * `Distribution is empty` when the graph holds none.
    */
   sparqlQuery?: string;
   /**
@@ -111,6 +118,8 @@ export interface ProbeManyOptions extends ProbeOptions {
 }
 
 const DEFAULT_SPARQL_QUERY = 'SELECT * { ?s ?p ?o } LIMIT 1';
+/** The `failureReason` of a data dump, or a named graph, that holds no data. */
+const EMPTY_DISTRIBUTION = 'Distribution is empty';
 /** The SPARQL 1.1 Protocol’s parameters that set a query’s RDF dataset. */
 const SPARQL_DATASET_PARAMETERS = ['default-graph-uri', 'named-graph-uri'];
 const DEFAULT_TIMEOUT_MS = 5000;
@@ -437,9 +446,9 @@ function describeNetworkError(error: unknown): string {
 }
 
 type ResolvedProbeOptions = Required<
-  Omit<ProbeOptions, 'replaceJsonLdContext'>
+  Omit<ProbeOptions, 'replaceJsonLdContext' | 'sparqlQuery'>
 > &
-  Pick<ProbeOptions, 'replaceJsonLdContext'>;
+  Pick<ProbeOptions, 'replaceJsonLdContext' | 'sparqlQuery'>;
 
 function resolveOptions(
   options: ProbeOptions | undefined,
@@ -448,7 +457,7 @@ function resolveOptions(
   return {
     timeoutMs: options?.timeoutMs ?? DEFAULT_TIMEOUT_MS,
     headers: options?.headers ?? new Headers(),
-    sparqlQuery: options?.sparqlQuery ?? DEFAULT_SPARQL_QUERY,
+    sparqlQuery: options?.sparqlQuery,
     // Guard the loop bound: a non-integer (NaN, Infinity, fractional) would
     // otherwise either skip the loop entirely or never terminate. Negatives
     // clamp to 0 (retries disabled).
@@ -528,24 +537,30 @@ function acceptHeader(contentTypes: readonly string[]): string {
 
 async function probeSparqlEndpoint(
   url: string,
-  _distribution: Distribution,
+  distribution: Distribution,
   options: ResolvedProbeOptions,
   authHeaders: Headers,
   start: number,
 ): Promise<SparqlProbeResult | NetworkError> {
-  // A form POST must carry its parameters in the body, not the URL (SPARQL 1.1
-  // Protocol §2.1.2), and servers such as QLever reject one that does. So move
-  // the dataset parameters an access URL declares into the body, keeping the
-  // request scoped as declared.
-  const queryUrl = new URL(url);
-  const body = new URLSearchParams({ query: options.sparqlQuery });
+  const graphQuery = namedGraphQuery(distribution, options.sparqlQuery);
+  const query = graphQuery ?? options.sparqlQuery ?? DEFAULT_SPARQL_QUERY;
+  // A query that scopes the named graph with `FROM` goes to the distribution’s
+  // query URL, as pipeline queries do. A form POST must carry its parameters in
+  // the body, not the URL (SPARQL 1.1 Protocol §2.1.2), and servers such as
+  // QLever reject one that does. So move the dataset parameters left in the URL
+  // into the body, keeping the request scoped as declared.
+  const queryUrl =
+    graphQuery === undefined
+      ? new URL(url)
+      : extractUrlCredentials(distribution.queryUrl, authHeaders)[0];
+  const body = new URLSearchParams({ query });
   for (const name of SPARQL_DATASET_PARAMETERS) {
     for (const value of queryUrl.searchParams.getAll(name)) {
       body.append(name, value);
     }
     queryUrl.searchParams.delete(name);
   }
-  const queryType = detectSparqlQueryType(options.sparqlQuery);
+  const queryType = detectSparqlQueryType(query);
   const acceptedContentTypes = acceptableContentTypes(queryType);
   const headers = new Headers({
     'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8',
@@ -573,6 +588,7 @@ async function probeSparqlEndpoint(
       response,
       queryType,
       matchedContentType,
+      graphQuery !== undefined,
     );
   } else {
     // Drain unconsumed body to release the underlying connection.
@@ -589,10 +605,38 @@ async function probeSparqlEndpoint(
   );
 }
 
+/**
+ * The default probe query for a distribution with a named graph: one triple
+ * `FROM` that graph, so an empty graph fails the probe as an empty data dump
+ * does. `undefined` when the caller supplied their own query, the distribution
+ * has no named graph, or the graph is not an absolute IRI that can be put in a
+ * query safely.
+ */
+function namedGraphQuery(
+  distribution: Distribution,
+  customQuery: string | undefined,
+): string | undefined {
+  const graph = distribution.namedGraph;
+  if (
+    customQuery !== undefined ||
+    graph === undefined ||
+    !URL.canParse(graph)
+  ) {
+    return undefined;
+  }
+  try {
+    assertSafeIri(graph);
+  } catch {
+    return undefined;
+  }
+  return `SELECT * FROM <${graph}> WHERE { ?s ?p ?o } LIMIT 1`;
+}
+
 async function validateSparqlResponse(
   response: Response,
   queryType: SparqlQueryType,
   contentType: string,
+  requireResult: boolean,
 ): Promise<string | null> {
   if (queryType === 'CONSTRUCT' || queryType === 'DESCRIBE') {
     // A CONSTRUCT/DESCRIBE answer is RDF, and an empty graph is a valid answer –
@@ -610,13 +654,14 @@ async function validateSparqlResponse(
   }
 
   return contentType.startsWith(SPARQL_RESULTS_XML)
-    ? validateSparqlXmlResults(body, queryType)
-    : validateSparqlJsonResults(body, queryType);
+    ? validateSparqlXmlResults(body, queryType, requireResult)
+    : validateSparqlJsonResults(body, queryType, requireResult);
 }
 
 function validateSparqlJsonResults(
   body: string,
   queryType: SparqlQueryType,
+  requireResult: boolean,
 ): string | null {
   let json: Record<string, unknown>;
   try {
@@ -636,6 +681,10 @@ function validateSparqlJsonResults(
   if (!json.results || typeof json.results !== 'object') {
     return 'SPARQL endpoint did not return a valid results object';
   }
+  const { bindings } = json.results as { bindings?: unknown };
+  if (requireResult && !(Array.isArray(bindings) && bindings.length > 0)) {
+    return EMPTY_DISTRIBUTION;
+  }
   return null;
 }
 
@@ -647,6 +696,7 @@ function validateSparqlJsonResults(
 function validateSparqlXmlResults(
   body: string,
   queryType: SparqlQueryType,
+  requireResult: boolean,
 ): string | null {
   if (!/<sparql[\s>]/i.test(body)) {
     return 'SPARQL endpoint returned invalid XML';
@@ -662,6 +712,9 @@ function validateSparqlXmlResults(
   // SELECT
   if (!/<results[\s/>]/i.test(body)) {
     return 'SPARQL endpoint did not return a valid results object';
+  }
+  if (requireResult && !/<result[\s>]/i.test(body)) {
+    return EMPTY_DISTRIBUTION;
   }
   return null;
 }
@@ -1037,7 +1090,7 @@ async function validateBody(
     // A complete, empty body is a faulty distribution; an empty *prefix* (a
     // truncated read that yielded no bytes, e.g. a corrupt gzip header) is
     // inconclusive – the endpoint answered, we just could not validate content.
-    return truncated ? null : 'Distribution is empty';
+    return truncated ? null : EMPTY_DISTRIBUTION;
   }
 
   // Media types are case-insensitive (RFC 9110 §8.3.1), so normalise before

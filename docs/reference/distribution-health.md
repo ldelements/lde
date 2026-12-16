@@ -54,9 +54,11 @@ Supporting types: `Reachability` (`{ reachable: boolean, fingerprint: string | n
 
 ### `probeResultToVerdict()` – the shallow producer
 
-Returns `null` when the probe carries **no validity signal**: a SPARQL probe result
-or `NetworkError` (only data-dump probes validate bodies), a network or HTTP-level
-failure, or a body the probe did not parse. Otherwise:
+Returns `null` when the probe carries **no validity signal**: a `NetworkError`, a
+network or HTTP-level failure, a body the probe did not parse, or any SPARQL probe
+result other than an empty named graph. A SPARQL probe that found the
+distribution’s named graph empty maps to `valid: false, reason: 'empty'`. For a
+data-dump probe:
 
 - a `failureReason` of ‘Distribution is empty’ or ‘Distribution contains no RDF
   triples’ maps to `valid: false, reason: 'empty'`; any other `failureReason` maps

@@ -274,82 +274,193 @@ describe('probe', () => {
       expect(accept).toContain('application/sparql-results+xml');
     });
 
-    it('moves the named graph from the access URL into the form body', async () => {
-      vi.mocked(fetch).mockResolvedValue(
-        new Response('{"results": {"bindings": []}}', {
-          status: 200,
-          headers: { 'Content-Type': 'application/sparql-results+json' },
-        }),
-      );
-      const accessUrl = new URL(
-        'http://user:secret@example.org/sparql?default-graph-uri=http://example.org/graph/x',
-      );
-      const distribution = new Distribution(
-        accessUrl,
-        IANA_MEDIA_TYPE_PREFIX + 'application/sparql-query',
-      );
+    describe('named graph', () => {
+      const GRAPH = 'http://example.org/graph/x';
+      const GRAPH_QUERY = `SELECT * FROM <${GRAPH}> WHERE { ?s ?p ?o } LIMIT 1`;
+      const ONE_BINDING =
+        '{"results": {"bindings": [{"s": {"type": "uri", "value": "http://example.org/s"}}]}}';
 
-      const result = await probe(distribution);
+      function respondWith(body: string, contentType: string) {
+        vi.mocked(fetch).mockResolvedValue(
+          new Response(body, {
+            status: 200,
+            headers: { 'Content-Type': contentType },
+          }),
+        );
+      }
 
-      const [requestUrl, init] = vi.mocked(fetch).mock.calls[0];
-      expect(requestUrl.toString()).toBe('http://example.org/sparql');
-      const body = new URLSearchParams(init?.body as URLSearchParams);
-      expect(body.get('default-graph-uri')).toBe('http://example.org/graph/x');
-      expect(body.get('query')).toBe('SELECT * { ?s ?p ?o } LIMIT 1');
-      expect(new Headers(init?.headers).get('Authorization')).toBe(
-        `Basic ${Buffer.from('user:secret').toString('base64')}`,
-      );
-      expect(result.url).toBe(
-        'http://example.org/sparql?default-graph-uri=http://example.org/graph/x',
-      );
-    });
+      function sentBody(): URLSearchParams {
+        return new URLSearchParams(
+          vi.mocked(fetch).mock.calls[0][1]?.body as URLSearchParams,
+        );
+      }
 
-    it('moves every dataset parameter into the form body', async () => {
-      vi.mocked(fetch).mockResolvedValue(
-        new Response('{"results": {"bindings": []}}', {
-          status: 200,
-          headers: { 'Content-Type': 'application/sparql-results+json' },
-        }),
-      );
-      const distribution = new Distribution(
-        new URL(
-          'http://example.org/sparql?key=abc&default-graph-uri=http://a&default-graph-uri=http://b&named-graph-uri=http://g',
-        ),
-        IANA_MEDIA_TYPE_PREFIX + 'application/sparql-query',
-      );
+      function graphFromAccessUrl(): Distribution {
+        return new Distribution(
+          new URL(
+            `http://user:secret@example.org/sparql?default-graph-uri=${GRAPH}`,
+          ),
+          IANA_MEDIA_TYPE_PREFIX + 'application/sparql-query',
+        );
+      }
 
-      await probe(distribution);
+      it('scopes the default query to the graph with FROM', async () => {
+        respondWith(ONE_BINDING, 'application/sparql-results+json');
 
-      const [requestUrl, init] = vi.mocked(fetch).mock.calls[0];
-      expect(requestUrl.toString()).toBe('http://example.org/sparql?key=abc');
-      const body = new URLSearchParams(init?.body as URLSearchParams);
-      expect(body.getAll('default-graph-uri')).toEqual([
-        'http://a',
-        'http://b',
-      ]);
-      expect(body.getAll('named-graph-uri')).toEqual(['http://g']);
-    });
+        const result = await probe(graphFromAccessUrl());
 
-    it('sends only the query when the access URL declares no dataset', async () => {
-      vi.mocked(fetch).mockResolvedValue(
-        new Response('{"results": {"bindings": []}}', {
-          status: 200,
-          headers: { 'Content-Type': 'application/sparql-results+json' },
-        }),
-      );
+        const [requestUrl, init] = vi.mocked(fetch).mock.calls[0];
+        expect(requestUrl.toString()).toBe('http://example.org/sparql');
+        expect([...sentBody()]).toEqual([['query', GRAPH_QUERY]]);
+        expect(new Headers(init?.headers).get('Authorization')).toBe(
+          `Basic ${Buffer.from('user:secret').toString('base64')}`,
+        );
+        expect(result.url).toBe(
+          `http://example.org/sparql?default-graph-uri=${GRAPH}`,
+        );
+        expect((result as SparqlProbeResult).isSuccess()).toBe(true);
+      });
 
-      await probe(
-        Distribution.sparql(
-          new URL('http://example.org/sparql'),
-          'http://example.org/graph/x',
-        ),
-      );
+      it('scopes the default query to a graph set in code', async () => {
+        respondWith(ONE_BINDING, 'application/sparql-results+json');
 
-      const [requestUrl, init] = vi.mocked(fetch).mock.calls[0];
-      expect(requestUrl.toString()).toBe('http://example.org/sparql');
-      expect([
-        ...new URLSearchParams(init?.body as URLSearchParams).keys(),
-      ]).toEqual(['query']);
+        await probe(
+          Distribution.sparql(new URL('http://example.org/sparql'), GRAPH),
+        );
+
+        expect(sentBody().get('query')).toBe(GRAPH_QUERY);
+      });
+
+      it('fails when the graph holds no triples', async () => {
+        respondWith(
+          '{"results": {"bindings": []}}',
+          'application/sparql-results+json',
+        );
+
+        const result = (await probe(graphFromAccessUrl())) as SparqlProbeResult;
+
+        expect(result.isSuccess()).toBe(false);
+        expect(result.failureReason).toBe('Distribution is empty');
+      });
+
+      it('fails when the graph holds no triples, answered in XML', async () => {
+        respondWith(
+          '<sparql xmlns="http://www.w3.org/2005/sparql-results#"><head/><results></results></sparql>',
+          'application/sparql-results+xml',
+        );
+
+        const result = (await probe(graphFromAccessUrl())) as SparqlProbeResult;
+
+        expect(result.failureReason).toBe('Distribution is empty');
+      });
+
+      it('passes when the graph holds a triple, answered in XML', async () => {
+        respondWith(
+          '<sparql xmlns="http://www.w3.org/2005/sparql-results#"><head/><results><result><binding name="s"><uri>http://example.org/s</uri></binding></result></results></sparql>',
+          'application/sparql-results+xml',
+        );
+
+        const result = (await probe(graphFromAccessUrl())) as SparqlProbeResult;
+
+        expect(result.isSuccess()).toBe(true);
+      });
+
+      it('leaves a custom query alone and sends the graph in the form body', async () => {
+        respondWith(
+          '{"results": {"bindings": []}}',
+          'application/sparql-results+json',
+        );
+
+        const result = await probe(graphFromAccessUrl(), {
+          sparqlQuery: 'SELECT * { ?s ?p ?o } LIMIT 1',
+        });
+
+        expect(vi.mocked(fetch).mock.calls[0][0].toString()).toBe(
+          'http://example.org/sparql',
+        );
+        expect([...sentBody()]).toEqual([
+          ['query', 'SELECT * { ?s ?p ?o } LIMIT 1'],
+          ['default-graph-uri', GRAPH],
+        ]);
+        expect((result as SparqlProbeResult).isSuccess()).toBe(true);
+      });
+
+      it('does not interpolate a graph IRI that would break the query', async () => {
+        respondWith(
+          '{"results": {"bindings": []}}',
+          'application/sparql-results+json',
+        );
+
+        const result = await probe(
+          Distribution.sparql(
+            new URL('http://example.org/sparql'),
+            'http://example.org/> } INSERT { <a> <b> <c>',
+          ),
+        );
+
+        expect(sentBody().get('query')).toBe('SELECT * { ?s ?p ?o } LIMIT 1');
+        expect((result as SparqlProbeResult).isSuccess()).toBe(true);
+      });
+
+      it('does not scope the query to a relative graph IRI', async () => {
+        respondWith(
+          '{"results": {"bindings": []}}',
+          'application/sparql-results+json',
+        );
+
+        const result = await probe(
+          Distribution.sparql(new URL('http://example.org/sparql'), 'graph'),
+        );
+
+        expect(sentBody().get('query')).toBe('SELECT * { ?s ?p ?o } LIMIT 1');
+        expect((result as SparqlProbeResult).isSuccess()).toBe(true);
+      });
+
+      it('keeps other dataset parameters of a graph set in code', async () => {
+        respondWith(ONE_BINDING, 'application/sparql-results+json');
+
+        await probe(
+          Distribution.sparql(
+            new URL(
+              'http://example.org/sparql?default-graph-uri=http://a&default-graph-uri=http://b',
+            ),
+            GRAPH,
+          ),
+        );
+
+        expect(vi.mocked(fetch).mock.calls[0][0].toString()).toBe(
+          'http://example.org/sparql',
+        );
+        expect([...sentBody()]).toEqual([
+          ['query', GRAPH_QUERY],
+          ['default-graph-uri', 'http://a'],
+          ['default-graph-uri', 'http://b'],
+        ]);
+      });
+
+      it('moves every dataset parameter of a multi-graph URL into the form body', async () => {
+        respondWith(
+          '{"results": {"bindings": []}}',
+          'application/sparql-results+json',
+        );
+        const distribution = new Distribution(
+          new URL(
+            'http://example.org/sparql?key=abc&default-graph-uri=http://a&default-graph-uri=http://b&named-graph-uri=http://g',
+          ),
+          IANA_MEDIA_TYPE_PREFIX + 'application/sparql-query',
+        );
+
+        await probe(distribution);
+
+        expect(vi.mocked(fetch).mock.calls[0][0].toString()).toBe(
+          'http://example.org/sparql?key=abc',
+        );
+        expect(sentBody().getAll('default-graph-uri')).toEqual([
+          'http://a',
+          'http://b',
+        ]);
+        expect(sentBody().getAll('named-graph-uri')).toEqual(['http://g']);
+      });
     });
 
     it('normalizes a single accepted content type to a one-element list', () => {

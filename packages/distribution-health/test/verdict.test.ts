@@ -162,7 +162,7 @@ describe('probeResultToVerdict', () => {
     expect(probeResultToVerdict(result, 'fp-1')).toBeNull();
   });
 
-  it('returns null for a SPARQL probe (shallow validity covers data dumps only)', () => {
+  it('returns null for a successful SPARQL probe', () => {
     const result = new SparqlProbeResult(
       'http://example.org/sparql',
       new Response('{}', {
@@ -174,5 +174,25 @@ describe('probeResultToVerdict', () => {
     );
 
     expect(probeResultToVerdict(result, 'fp-1')).toBeNull();
+  });
+
+  it('maps a SPARQL probe of an empty named graph to an invalid empty shallow verdict', () => {
+    const result = new SparqlProbeResult(
+      'http://example.org/sparql?default-graph-uri=http://example.org/graph',
+      new Response('{"results": {"bindings": []}}', {
+        status: 200,
+        headers: { 'Content-Type': 'application/sparql-results+json' },
+      }),
+      0,
+      'application/sparql-results+json',
+      'Distribution is empty',
+    );
+
+    expect(probeResultToVerdict(result, 'fp-1')).toEqual({
+      valid: false,
+      reason: 'empty',
+      validatedFingerprint: 'fp-1',
+      depth: 'shallow',
+    });
   });
 });
