@@ -120,9 +120,10 @@ describe('SparqlDistributionResolver', () => {
   });
 
   it('chooses the endpoint whose graph declares one of the profiles', async () => {
+    // Each graph holds a triple: the probe fails an empty one.
     vi.mocked(fetch).mockImplementation(
       async () =>
-        new Response('{"results": {"bindings": []}}', {
+        new Response('{"results": {"bindings": [{}]}}', {
           status: 200,
           headers: { 'Content-Type': 'application/sparql-results+json' },
         }),
