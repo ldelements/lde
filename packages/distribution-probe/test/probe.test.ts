@@ -274,6 +274,84 @@ describe('probe', () => {
       expect(accept).toContain('application/sparql-results+xml');
     });
 
+    it('moves the named graph from the access URL into the form body', async () => {
+      vi.mocked(fetch).mockResolvedValue(
+        new Response('{"results": {"bindings": []}}', {
+          status: 200,
+          headers: { 'Content-Type': 'application/sparql-results+json' },
+        }),
+      );
+      const accessUrl = new URL(
+        'http://user:secret@example.org/sparql?default-graph-uri=http://example.org/graph/x',
+      );
+      const distribution = new Distribution(
+        accessUrl,
+        IANA_MEDIA_TYPE_PREFIX + 'application/sparql-query',
+      );
+
+      const result = await probe(distribution);
+
+      const [requestUrl, init] = vi.mocked(fetch).mock.calls[0];
+      expect(requestUrl.toString()).toBe('http://example.org/sparql');
+      const body = new URLSearchParams(init?.body as URLSearchParams);
+      expect(body.get('default-graph-uri')).toBe('http://example.org/graph/x');
+      expect(body.get('query')).toBe('SELECT * { ?s ?p ?o } LIMIT 1');
+      expect(new Headers(init?.headers).get('Authorization')).toBe(
+        `Basic ${Buffer.from('user:secret').toString('base64')}`,
+      );
+      expect(result.url).toBe(
+        'http://example.org/sparql?default-graph-uri=http://example.org/graph/x',
+      );
+    });
+
+    it('moves every dataset parameter into the form body', async () => {
+      vi.mocked(fetch).mockResolvedValue(
+        new Response('{"results": {"bindings": []}}', {
+          status: 200,
+          headers: { 'Content-Type': 'application/sparql-results+json' },
+        }),
+      );
+      const distribution = new Distribution(
+        new URL(
+          'http://example.org/sparql?key=abc&default-graph-uri=http://a&default-graph-uri=http://b&named-graph-uri=http://g',
+        ),
+        IANA_MEDIA_TYPE_PREFIX + 'application/sparql-query',
+      );
+
+      await probe(distribution);
+
+      const [requestUrl, init] = vi.mocked(fetch).mock.calls[0];
+      expect(requestUrl.toString()).toBe('http://example.org/sparql?key=abc');
+      const body = new URLSearchParams(init?.body as URLSearchParams);
+      expect(body.getAll('default-graph-uri')).toEqual([
+        'http://a',
+        'http://b',
+      ]);
+      expect(body.getAll('named-graph-uri')).toEqual(['http://g']);
+    });
+
+    it('sends only the query when the access URL declares no dataset', async () => {
+      vi.mocked(fetch).mockResolvedValue(
+        new Response('{"results": {"bindings": []}}', {
+          status: 200,
+          headers: { 'Content-Type': 'application/sparql-results+json' },
+        }),
+      );
+
+      await probe(
+        Distribution.sparql(
+          new URL('http://example.org/sparql'),
+          'http://example.org/graph/x',
+        ),
+      );
+
+      const [requestUrl, init] = vi.mocked(fetch).mock.calls[0];
+      expect(requestUrl.toString()).toBe('http://example.org/sparql');
+      expect([
+        ...new URLSearchParams(init?.body as URLSearchParams).keys(),
+      ]).toEqual(['query']);
+    });
+
     it('normalizes a single accepted content type to a one-element list', () => {
       const result = new SparqlProbeResult(
         'http://example.org/sparql',
@@ -1746,7 +1824,9 @@ describe('probe', () => {
         sparqlQuery: 'ASK { ?s ?p ?o }',
       });
 
-      expect(capturedBody).toContain(encodeURIComponent('ASK { ?s ?p ?o }'));
+      expect(new URLSearchParams(capturedBody).get('query')).toBe(
+        'ASK { ?s ?p ?o }',
+      );
       expect((result as SparqlProbeResult).isSuccess()).toBe(true);
     });
 
