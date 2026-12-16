@@ -1,6 +1,6 @@
 {
   "name": "@lde/distribution-health",
-  "version": "0.11.1",
+  "version": "0.12.0",
   "repository": {
     "url": "git+https://github.com/ldelements/lde.git",
     "directory": "packages/distribution-health"
@@ -24,7 +24,7 @@
     "!**/*.tsbuildinfo"
   ],
   "dependencies": {
-    "@lde/distribution-probe": "^0.9.1",
+    "@lde/distribution-probe": "^0.10.0",
     "@lde/sparql-importer": "^0.12.0",
     "tslib": "^2.9.1"
   },

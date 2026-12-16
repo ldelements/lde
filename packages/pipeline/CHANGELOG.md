@@ -1,3 +1,35 @@
+## 0.56.0 (2026-12-16)
+
+### 🚀 Features
+
+- ⚠️  **distribution-probe:** fail the probe of an empty named graph ([#1179](https://github.com/ldelements/lde/pull/1179))
+
+### ⚠️  Breaking Changes
+
+- **distribution-probe:** fail the probe of an empty named graph  ([#1179](https://github.com/ldelements/lde/pull/1179))
+  probing a SPARQL distribution whose named graph is empty now
+  fails with failureReason ‘Distribution is empty’ instead of succeeding. The
+  pipeline no longer selects such a distribution as its SPARQL source, and the
+  distribution monitor records it as a failed check. Pass a sparqlQuery to check
+  only that the endpoint answers.
+  * test(pipeline): give graph-scoped probe mocks a triple
+  - The probe now fails an empty named graph, so the profile-selection test's
+    mock endpoint answers with one binding"
+  M	docs/reference/distribution-health.md
+  M	docs/reference/distribution-monitor.md
+  M	docs/reference/distribution-probe.md
+  M	packages/distribution-health/src/verdict.ts
+  M	packages/distribution-health/test/verdict.test.ts
+  M	packages/distribution-probe/src/probe.ts
+  M	packages/distribution-probe/test/probe.test.ts
+  M	packages/distribution-probe/vite.config.ts
+  M	packages/pipeline/test/distribution/resolver.test.ts
+
+### 🧱 Updated Dependencies
+
+- Updated @lde/distribution-health to 0.12.0
+- Updated @lde/distribution-probe to 0.10.0
+
 ## 0.55.1 (2026-12-16)
 
 ### 🧱 Updated Dependencies
