@@ -111,6 +111,8 @@ export interface ProbeManyOptions extends ProbeOptions {
 }
 
 const DEFAULT_SPARQL_QUERY = 'SELECT * { ?s ?p ?o } LIMIT 1';
+/** The SPARQL 1.1 Protocol’s parameters that set a query’s RDF dataset. */
+const SPARQL_DATASET_PARAMETERS = ['default-graph-uri', 'named-graph-uri'];
 const DEFAULT_TIMEOUT_MS = 5000;
 const DEFAULT_RETRIES = 2;
 /**
@@ -531,6 +533,18 @@ async function probeSparqlEndpoint(
   authHeaders: Headers,
   start: number,
 ): Promise<SparqlProbeResult | NetworkError> {
+  // A form POST must carry its parameters in the body, not the URL (SPARQL 1.1
+  // Protocol §2.1.2), and servers such as QLever reject one that does. So move
+  // the dataset parameters an access URL declares into the body, keeping the
+  // request scoped as declared.
+  const queryUrl = new URL(url);
+  const body = new URLSearchParams({ query: options.sparqlQuery });
+  for (const name of SPARQL_DATASET_PARAMETERS) {
+    for (const value of queryUrl.searchParams.getAll(name)) {
+      body.append(name, value);
+    }
+    queryUrl.searchParams.delete(name);
+  }
   const queryType = detectSparqlQueryType(options.sparqlQuery);
   const acceptedContentTypes = acceptableContentTypes(queryType);
   const headers = new Headers({
@@ -542,11 +556,11 @@ async function probeSparqlEndpoint(
     headers.set(key, value);
   }
 
-  const response = await fetch(url, {
+  const response = await fetch(queryUrl, {
     signal: AbortSignal.timeout(options.timeoutMs),
     method: 'POST',
     headers,
-    body: `query=${encodeURIComponent(options.sparqlQuery)}`,
+    body,
   });
 
   const actualContentType = response.headers.get('Content-Type');
