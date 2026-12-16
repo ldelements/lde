@@ -25,7 +25,11 @@ const result = await probe(distribution);
 
 ### SPARQL endpoints
 
-Sends a form-encoded `POST` with the configured query (default `SELECT * { ?s ?p ?o } LIMIT 1`). Dataset parameters in the access URL (`default-graph-uri`, `named-graph-uri`) move into the body, because the SPARQL 1.1 Protocol forbids them in the URL of such a request and servers like QLever reject it. The query type is detected (`ASK` / `SELECT` / `CONSTRUCT` / `DESCRIBE`) and drives both the `Accept` header and how the response is validated:
+Sends a form-encoded `POST` with the configured query (default `SELECT * { ?s ?p ?o } LIMIT 1`). Dataset parameters in the access URL (`default-graph-uri`, `named-graph-uri`) move into the body, because the SPARQL 1.1 Protocol forbids them in the URL of such a request and servers like QLever reject it.
+
+For a distribution with a `namedGraph`, the default query becomes `SELECT * FROM <graph> WHERE { ?s ?p ?o } LIMIT 1`, sent to the distribution’s `queryUrl`, and a response without a result fails the probe with ‘Distribution is empty’, as an empty data dump does. `FROM` scopes the query on every server, including one that ignores `default-graph-uri`. A custom `sparqlQuery` is sent unchanged and may return no result.
+
+The query type is detected (`ASK` / `SELECT` / `CONSTRUCT` / `DESCRIBE`) and drives both the `Accept` header and how the response is validated:
 
 - **`ASK` / `SELECT`** request `application/sparql-results+json`, with `application/sparql-results+xml` as a lower-priority fallback. The response Content-Type must be one of those – anything else fails the probe (`isSuccess() === false`), which rules out HTML error pages served with `200 OK`. The body must parse and contain a results document (a `results` object for `SELECT`, a `boolean` for `ASK`); empty bodies, invalid JSON/XML, and missing results all fail with a `failureReason`.
 - **`CONSTRUCT` / `DESCRIBE`** request the common RDF serializations (`text/turtle`, `application/n-triples`, `application/rdf+xml`, `application/ld+json`, `application/n-quads`, `application/trig`) and accept any of them. A `2xx` RDF response confirms availability, and **an empty graph is a valid answer** – so an empty body does not fail the probe (unlike a data dump, which must be non-empty). The body is not parse-validated.

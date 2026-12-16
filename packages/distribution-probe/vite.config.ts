@@ -16,7 +16,7 @@ export default mergeConfig(
           // Re-anchored when the host-limited map moved to @lde/host-limiter:
           // fully covered code leaving the file lowers the ratio without
           // uncovering a line of what stayed.
-          branches: 97.19,
+          branches: 97.44,
           statements: 100,
         },
       },

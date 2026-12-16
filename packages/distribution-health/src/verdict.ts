@@ -1,6 +1,7 @@
 import type { ImportFailed, ImportSuccessful } from '@lde/sparql-importer';
 import {
   DataDumpProbeResult,
+  SparqlProbeResult,
   type ProbeResultType,
 } from '@lde/distribution-probe';
 
@@ -60,7 +61,8 @@ export function importOutcomeToVerdict(
 }
 
 // The probe’s `failureReason` strings that signal an empty distribution rather
-// than a parse error. Mirrors `validateBody` in `@lde/distribution-probe`.
+// than a parse error. Mirrors `validateBody` in `@lde/distribution-probe`; the
+// first is also how the probe reports an empty named graph.
 const EMPTY_FAILURE_REASONS = new Set([
   'Distribution is empty',
   'Distribution contains no RDF triples',
@@ -90,12 +92,26 @@ const PROBE_PARSE_LIMIT_BYTES = 10_240;
  * Map a shallow probe result to a validity verdict, or `null` when the probe
  * carries no validity signal (a network or HTTP-level failure, or a body the
  * probe did not parse). This is the shallow producer: it interprets the body
- * validation `@lde/distribution-probe` already performs for small RDF dumps.
+ * validation `@lde/distribution-probe` already performs for small RDF dumps,
+ * and a SPARQL probe that found a distribution’s named graph empty.
  */
 export function probeResultToVerdict(
   result: ProbeResultType,
   validatedFingerprint: string | null,
 ): ValidityVerdict | null {
+  // A SPARQL probe parses no RDF, so its only validity signal is a named graph
+  // found empty.
+  if (result instanceof SparqlProbeResult) {
+    return result.failureReason !== null &&
+      EMPTY_FAILURE_REASONS.has(result.failureReason)
+      ? {
+          valid: false,
+          reason: 'empty',
+          validatedFingerprint,
+          depth: 'shallow',
+        }
+      : null;
+  }
   if (!(result instanceof DataDumpProbeResult)) {
     return null;
   }
