@@ -24,7 +24,7 @@
     "!**/*.tsbuildinfo"
   ],
   "dependencies": {
-    "fetch-sparql-endpoint": "^7.3.0",
+    "fetch-sparql-endpoint": "^7.4.1",
     "p-retry": "^9.0.0",
     "tslib": "^2.9.1"
   }
