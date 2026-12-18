@@ -281,9 +281,11 @@ async function settleBranches(tasks: readonly Promise<void>[]): Promise<void> {
 
 class FanOutRunWriter<Item> implements RunWriter<Item> {
   readonly discardsOnAbort: boolean;
+  readonly startsEmpty: boolean;
 
   constructor(private readonly runs: RunWriter<Item>[]) {
     this.discardsOnAbort = runs.some((run) => run.discardsOnAbort);
+    this.startsEmpty = runs.some((run) => run.startsEmpty);
   }
 
   async write(dataset: Dataset, items: AsyncIterable<Item>): Promise<void> {
@@ -360,12 +362,14 @@ class DatasetTransformWriter implements RunWriter {
   };
 
   readonly discardsOnAbort?: boolean;
+  readonly startsEmpty?: boolean;
 
   constructor(
     private readonly inner: RunWriter,
     private readonly transform: QuadTransform<BeforeDatasetWriteContext>,
   ) {
     this.discardsOnAbort = inner.discardsOnAbort;
+    this.startsEmpty = inner.startsEmpty;
   }
 
   async write(dataset: Dataset, quads: AsyncIterable<Quad>): Promise<void> {
@@ -740,8 +744,9 @@ export class Pipeline<Out = Quad> {
       ? sourceFingerprint(probed.source.distribution, probed.source.probeResult)
       : null;
 
-    // Gate: skip an unchanged dataset before paying any import cost.
-    if (this.provenanceStore) {
+    // Gate: skip an unchanged dataset before paying any import cost. Not when
+    // the destination starts empty: what the records say was written is gone.
+    if (this.provenanceStore && !runWriter.startsEmpty) {
       let stored: ProcessingRecord | null = null;
       try {
         stored = await this.provenanceStore.get(dataset.iri);

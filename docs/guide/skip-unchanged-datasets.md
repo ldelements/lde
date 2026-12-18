@@ -40,6 +40,8 @@ The downloader reuses the same modification date as its change signal: a cached 
 
 A dataset that **failed** but whose source is unchanged is recorded as `'failed'` and skipped on later runs, so a deterministically failing import is not retried every run. With a writer that discards on abort (see below) a failed dataset is retried on every run instead: a build from zero rolls it back, so the destination lacks it.
 
+Nothing is skipped in a run whose destination starts empty (`RunWriter.startsEmpty`), such as a Blue/green search rebuild whose live index was dropped while the provenance file remained: the records say what was written, not what is still there.
+
 ## When a record is written
 
 A dataset’s record is written when the dataset is done, so a run that stops

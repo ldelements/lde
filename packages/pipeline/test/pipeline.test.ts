@@ -4091,6 +4091,67 @@ describe('Pipeline', () => {
       expect(store.check).toHaveBeenCalledTimes(1);
     });
 
+    describe('with a writer that starts empty', () => {
+      // A destination that lost what earlier runs wrote, such as a Blue/green
+      // rebuild with no live collection to copy: the record is still there.
+      const emptyWriter: Writer = {
+        openRun: async () => ({
+          startsEmpty: true,
+          write: () => Promise.resolve(),
+          commit: () => Promise.resolve(),
+          abort: () => Promise.resolve(),
+        }),
+      };
+
+      /** Whether a run into these writers processes a dataset whose record
+       *  says it is unchanged. */
+      async function reprocesses(
+        writers: Writer | Writer[],
+        plugins: PipelinePlugin[] = [],
+      ): Promise<boolean> {
+        const store = makeStore(await recordOfFirstRun([makeStage('stage1')]));
+        const stage = makeStage('stage1');
+        await new Pipeline({
+          datasetSelector: makeDatasetSelector(dataset),
+          stages: [stage],
+          writers,
+          distributionResolver: makeDumpResolver(),
+          provenanceStore: store,
+          pipelineVersion: 'v1',
+          plugins,
+        }).run();
+        return (
+          vi.mocked(stage.run).mock.calls.length === 1 &&
+          store.set.mock.calls.length === 1
+        );
+      }
+
+      it('processes an unchanged dataset instead of skipping it', async () => {
+        expect(await reprocesses(emptyWriter)).toBe(true);
+      });
+
+      it('processes it when one of several writers starts empty', async () => {
+        expect(await reprocesses([writer, emptyWriter])).toBe(true);
+      });
+
+      it('processes it behind a whole-dataset transform', async () => {
+        expect(
+          await reprocesses(emptyWriter, [
+            {
+              name: 'pass-through',
+              async *beforeDatasetWrite(quads) {
+                yield* quads;
+              },
+            },
+          ]),
+        ).toBe(true);
+      });
+
+      it('still skips it for a writer that kept what it was given', async () => {
+        expect(await reprocesses(writer)).toBe(false);
+      });
+    });
+
     describe('with a writer whose abort discards the run', () => {
       /** A writer like a Blue/green rebuild: nothing it wrote survives an
        *  abort. Records when it committed against the store’s writes. */
