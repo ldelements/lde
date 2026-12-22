@@ -14,6 +14,9 @@ import type { Importer } from '@lde/sparql-importer';
 import type { SparqlServer } from '@lde/sparql-server';
 import { describe, it, expect, vi } from 'vitest';
 
+/** An importer’s candidates that accept every dump, in the given order. */
+const everyDump = (distributions: Distribution[]) => distributions;
+
 const SPARQL_URL = 'http://example.org/sparql';
 
 const dataDumpProbeResult = new DataDumpProbeResult(
@@ -109,7 +112,7 @@ describe('ImportResolver', () => {
     const inner = innerWithSparqlEndpoint(dataset, distribution, [
       sparqlProbeResult(),
     ]);
-    const mockImporter = { import: vi.fn() };
+    const mockImporter = { candidates: everyDump, import: vi.fn() };
 
     const resolver = new ImportResolver(inner, {
       importer: mockImporter,
@@ -127,6 +130,7 @@ describe('ImportResolver', () => {
     const inner = innerNoSparqlEndpoint(dataset, [dataDumpProbeResult]);
 
     const mockImporter = {
+      candidates: everyDump,
       import: vi.fn().mockResolvedValue({
         type: 'successful',
         distribution: Distribution.sparql(
@@ -172,6 +176,7 @@ describe('ImportResolver', () => {
       new URL('http://localhost:7878/sparql'),
     );
     const mockImporter = {
+      candidates: everyDump,
       import: vi.fn().mockResolvedValue({
         type: 'successful',
         distribution: importedDistribution,
@@ -196,7 +201,7 @@ describe('ImportResolver', () => {
     const inner = innerWithSparqlEndpoint(dataset, distribution, [
       sparqlProbeResult(),
     ]);
-    const mockImporter = { import: vi.fn() };
+    const mockImporter = { candidates: everyDump, import: vi.fn() };
 
     const resolver = new ImportResolver(inner, {
       importer: mockImporter,
@@ -213,6 +218,7 @@ describe('ImportResolver', () => {
     const inner = innerNoSparqlEndpoint(dataset, [dataDumpProbeResult]);
 
     const mockImporter = {
+      candidates: everyDump,
       import: vi.fn().mockResolvedValue({
         type: 'failed',
         distribution: new Distribution(
@@ -241,6 +247,7 @@ describe('ImportResolver', () => {
     const inner = innerNoSparqlEndpoint(dataset, [dataDumpProbeResult]);
 
     const mockImporter = {
+      candidates: everyDump,
       import: vi.fn().mockResolvedValue({ type: 'not-supported' }),
     };
 
@@ -267,6 +274,7 @@ describe('ImportResolver', () => {
     // What an importer built against an incompatible @lde/sparql-importer
     // returns: a result without a known `type`.
     const mockImporter = {
+      candidates: everyDump,
       import: vi
         .fn()
         .mockResolvedValue({ distribution: dataset.distributions[0] }),
@@ -288,6 +296,7 @@ describe('ImportResolver', () => {
     const importedDistribution = dataset.distributions[0];
 
     const mockImporter = {
+      candidates: everyDump,
       import: vi.fn().mockResolvedValue({
         type: 'successful',
         distribution: importedDistribution,
@@ -324,6 +333,7 @@ describe('ImportResolver', () => {
       ]);
 
       const mockImporter = {
+        candidates: everyDump,
         import: vi.fn().mockResolvedValue({
           type: 'successful',
           distribution: Distribution.sparql(
@@ -363,6 +373,7 @@ describe('ImportResolver', () => {
       ]);
 
       const mockImporter = {
+        candidates: everyDump,
         import: vi.fn().mockResolvedValue({
           type: 'failed',
           distribution: new Distribution(
@@ -392,7 +403,7 @@ describe('ImportResolver', () => {
       const inner = innerWithSparqlEndpoint(dataset, distribution, [
         sparqlProbeResult(),
       ]);
-      const mockImporter = { import: vi.fn() };
+      const mockImporter = { candidates: everyDump, import: vi.fn() };
 
       const resolver = new ImportResolver(inner, {
         importer: mockImporter,
@@ -412,7 +423,7 @@ describe('ImportResolver', () => {
         dataDumpProbeResult,
       ]);
       const resolver = new ImportResolver(inner, {
-        importer: { import: vi.fn() },
+        importer: { candidates: everyDump, import: vi.fn() },
         server: makeServer(),
         sources: ['dump', 'endpoint'],
       });
@@ -428,7 +439,7 @@ describe('ImportResolver', () => {
       const inner = innerWithSparqlEndpoint(dataset, endpoint, [
         sparqlProbeResult(),
       ]);
-      const mockImporter = { import: vi.fn() };
+      const mockImporter = { candidates: everyDump, import: vi.fn() };
       const resolver = new ImportResolver(inner, {
         importer: mockImporter,
         server: makeServer(),
@@ -454,7 +465,10 @@ describe('ImportResolver', () => {
       };
       const server = makeServer();
       const resolver = new ImportResolver(inner, {
-        importer: { import: vi.fn().mockResolvedValue(failedImport) },
+        importer: {
+          candidates: everyDump,
+          import: vi.fn().mockResolvedValue(failedImport),
+        },
         server,
         sources: ['dump', 'endpoint'],
       });
@@ -479,7 +493,7 @@ describe('ImportResolver', () => {
         sparqlProbeResult(),
       ]);
       const resolver = new ImportResolver(inner, {
-        importer: { import: vi.fn() },
+        importer: { candidates: everyDump, import: vi.fn() },
         server: makeServer(),
         sources: ['dump'],
       });
@@ -492,7 +506,7 @@ describe('ImportResolver', () => {
     it('does not import a dump when dump is not listed', async () => {
       const dataset = makeDataset();
       const inner = innerNoSparqlEndpoint(dataset, [dataDumpProbeResult]);
-      const mockImporter = { import: vi.fn() };
+      const mockImporter = { candidates: everyDump, import: vi.fn() };
       const resolver = new ImportResolver(inner, {
         importer: mockImporter,
         server: makeServer(),
@@ -539,6 +553,7 @@ describe('ImportResolver', () => {
         new URL('http://localhost:7878/sparql'),
       );
       const mockImporter = {
+        candidates: everyDump,
         import: vi.fn().mockResolvedValue({
           type: 'successful',
           distribution: importedDistribution,
@@ -572,7 +587,7 @@ describe('ImportResolver', () => {
 
     it('returns NoDistributionAvailable without importing when dump is not listed', async () => {
       const { dataset, inner } = endpointWithDump();
-      const mockImporter = { import: vi.fn() };
+      const mockImporter = { candidates: everyDump, import: vi.fn() };
       const resolver = new ImportResolver(inner, {
         importer: mockImporter,
         server: makeServer(),
@@ -589,7 +604,7 @@ describe('ImportResolver', () => {
 
     it('does not import when the probed dump is not among the importable candidates', async () => {
       const dataset = makeDataset();
-      const mockImporter = { import: vi.fn() };
+      const mockImporter = { candidates: everyDump, import: vi.fn() };
       const resolver = new ImportResolver(dummyInner(), {
         importer: mockImporter,
         server: makeServer(),
@@ -618,7 +633,7 @@ describe('ImportResolver', () => {
         distribution: sparqlDistribution,
         probeResult: sparqlProbe,
       });
-      const mockImporter = { import: vi.fn() };
+      const mockImporter = { candidates: everyDump, import: vi.fn() };
       const resolver = new ImportResolver(dummyInner(), {
         importer: mockImporter,
         server: makeServer(),
@@ -637,6 +652,7 @@ describe('ImportResolver', () => {
       const inner = innerNoSparqlEndpoint(dataset, [dataDumpProbeResult]);
 
       const mockImporter = {
+        candidates: everyDump,
         import: vi.fn().mockResolvedValue({
           type: 'successful',
           distribution: Distribution.sparql(
@@ -669,7 +685,7 @@ describe('ImportResolver', () => {
       const inner = innerWithSparqlEndpoint(dataset, distribution, [
         sparqlProbeResult(),
       ]);
-      const mockImporter = { import: vi.fn() };
+      const mockImporter = { candidates: everyDump, import: vi.fn() };
       const server = makeServer();
 
       const resolver = new ImportResolver(inner, {
@@ -699,6 +715,7 @@ describe('ImportResolver', () => {
       const inner = innerNoSparqlEndpoint(dataset, [probeResult]);
 
       const mockImporter = {
+        candidates: everyDump,
         import: vi.fn().mockResolvedValue({
           type: 'successful',
           distribution: Distribution.sparql(
@@ -752,6 +769,7 @@ describe('ImportResolver', () => {
       const inner = innerNoSparqlEndpoint(dataset, [probeResult]);
 
       const mockImporter = {
+        candidates: everyDump,
         import: vi.fn().mockResolvedValue({
           type: 'successful',
           distribution: Distribution.sparql(
@@ -804,6 +822,7 @@ describe('ImportResolver', () => {
       const inner = innerNoSparqlEndpoint(dataset, [probeResult]);
 
       const mockImporter = {
+        candidates: everyDump,
         import: vi.fn().mockResolvedValue({
           type: 'successful',
           distribution: Distribution.sparql(
@@ -834,6 +853,7 @@ describe('ImportResolver', () => {
       importedDistribution.subjectFilter = '?s a <http://example.org/Type> .';
 
       const mockImporter = {
+        candidates: everyDump,
         import: vi.fn().mockResolvedValue({
           type: 'successful',
           distribution: importedDistribution,
@@ -861,7 +881,7 @@ describe('ImportResolver', () => {
       const server = makeServer();
       const resolver = new ImportResolver(
         innerWithSparqlEndpoint(dataset, distribution, [sparqlProbeResult()]),
-        { importer: { import: vi.fn() }, server },
+        { importer: { candidates: everyDump, import: vi.fn() }, server },
       );
 
       await resolver.cleanup();
@@ -942,6 +962,7 @@ describe('ImportResolver profiles', () => {
     const undeclared = dump('undeclared');
     const dataset = datasetOf(other, undeclared, declared);
     const importer = {
+      candidates: everyDump,
       import: vi.fn().mockResolvedValue({ type: 'not-supported' }),
     };
     const resolver = new ImportResolver(
@@ -973,7 +994,10 @@ describe('ImportResolver profiles', () => {
       distribution: declared,
       error: 'Parse error',
     };
-    const importer = { import: vi.fn().mockResolvedValue(failedImport) };
+    const importer = {
+      candidates: everyDump,
+      import: vi.fn().mockResolvedValue(failedImport),
+    };
     const resolver = new ImportResolver(
       inner(
         dataset,
@@ -1003,7 +1027,7 @@ describe('ImportResolver profiles', () => {
     const declaredEndpoint = graphEndpoint('profile', [profile]);
     const otherEndpoint = graphEndpoint('other', [otherProfile]);
     const dataset = datasetOf(undeclared, otherEndpoint, declaredEndpoint);
-    const importer = { import: vi.fn() };
+    const importer = { candidates: everyDump, import: vi.fn() };
     const resolver = new ImportResolver(
       // The inner resolver, not given the profiles, chose the other graph.
       inner(
@@ -1041,7 +1065,7 @@ describe('ImportResolver profiles', () => {
     const resolver = new ImportResolver(
       inner(dataset, [endpointProbe(first), endpointProbe(second)], second),
       {
-        importer: { import: vi.fn() },
+        importer: { candidates: everyDump, import: vi.fn() },
         server: makeServer(),
         profiles: [profile],
       },
@@ -1065,7 +1089,7 @@ describe('ImportResolver profiles', () => {
     const resolver = new ImportResolver(
       inner(dataset, [failed, endpointProbe(up)]),
       {
-        importer: { import: vi.fn() },
+        importer: { candidates: everyDump, import: vi.fn() },
         server: makeServer(),
         profiles: [profile],
       },
@@ -1081,6 +1105,7 @@ describe('ImportResolver profiles', () => {
     const undeclared = dump('undeclared');
     const dataset = datasetOf(other, undeclared);
     const importer = {
+      candidates: everyDump,
       import: vi.fn().mockResolvedValue({ type: 'not-supported' }),
     };
     const resolver = new ImportResolver(
@@ -1100,68 +1125,135 @@ describe('ImportResolver profiles', () => {
 });
 
 describe('ImportResolver import candidate', () => {
-  const dumpProbe = (distribution: Distribution) =>
-    new DataDumpProbeResult(
-      distribution.accessUrl.toString(),
-      new Response('', { status: 200, headers: { 'Content-Length': '1000' } }),
-      0,
-    );
+  const dumpProbe =
+    (headers: Record<string, string> = {}) =>
+    (distribution: Distribution) =>
+      new DataDumpProbeResult(
+        distribution.accessUrl.toString(),
+        new Response('', {
+          status: 200,
+          headers: { 'Content-Length': '1000', ...headers },
+        }),
+        0,
+      );
   const probe = async (
-    importer: Omit<Importer, 'import'>,
-    ...dumps: Distribution[]
+    candidates: Importer['candidates'],
+    dumps: Distribution[],
+    probeOf = dumpProbe(),
   ) => {
     const dataset = new Dataset({
       iri: new URL('http://example.org/dataset'),
       distributions: dumps,
     });
     const resolver = new ImportResolver(
-      innerNoSparqlEndpoint(dataset, dumps.map(dumpProbe)),
+      innerNoSparqlEndpoint(dataset, dumps.map(probeOf)),
       {
-        importer: { ...importer, import: vi.fn() },
+        importer: { candidates, import: vi.fn() },
         server: makeServer(),
         sources: ['dump'],
       },
     );
     return resolver.probe(dataset);
   };
-  const rdfXml = () => {
+  const dump = (
+    name: string,
+    { modified, compressed }: { modified?: string; compressed?: boolean } = {},
+  ) => {
     const distribution = new Distribution(
-      new URL('http://example.org/dump.rdf.gz'),
-      'application/rdf+xml',
-    );
-    distribution.compressFormat = 'application/gzip';
-    return distribution;
-  };
-  const nTriples = () =>
-    new Distribution(
-      new URL('http://example.org/dump.nt'),
+      new URL(`http://example.org/${name}`),
       'application/n-triples',
     );
+    if (modified) distribution.lastModified = new Date(modified);
+    if (compressed) distribution.compressFormat = 'application/gzip';
+    return distribution;
+  };
+  const urlsOf = (probed: ProbedDistributions) =>
+    probed.dumps.map(({ distribution }) => distribution.accessUrl.toString());
 
   it('chooses the dump the importer would try first, not the first compressed one', async () => {
-    const compressed = rdfXml();
-    const preferred = nTriples();
+    const compressed = dump('dump.rdf.gz', { compressed: true });
+    const preferred = dump('dump.nt');
     const candidates = vi.fn((distributions: Distribution[]) =>
       distributions.filter((distribution) => distribution === preferred),
     );
 
-    const { source } = await probe({ candidates }, compressed, preferred);
+    const probed = await probe(candidates, [compressed, preferred]);
 
     expect(candidates).toHaveBeenCalledWith([compressed, preferred]);
-    expect(source?.distribution).toBe(preferred);
+    expect(probed.source?.distribution).toBe(preferred);
+    expect(probed.dumps.map(({ distribution }) => distribution)).toEqual([
+      preferred,
+    ]);
   });
 
-  it('chooses the first downloadable dump when the importer declares no candidates', async () => {
-    const compressed = rdfXml();
+  it('leaves out a dump the importer made up', async () => {
+    const given = dump('dump.nt');
+    const probed = await probe(
+      (distributions) => [dump('elsewhere.nt'), ...distributions],
+      [given],
+    );
 
-    const { source } = await probe({}, nTriples(), compressed);
-
-    expect(source?.distribution).toBe(compressed);
+    expect(probed.dumps.map(({ distribution }) => distribution)).toEqual([
+      given,
+    ]);
   });
 
   it('chooses no dump when the importer would try none', async () => {
-    const { source } = await probe({ candidates: () => [] }, nTriples());
+    const probed = await probe(() => [], [dump('dump.nt')]);
 
-    expect(source).toBeNull();
+    expect(probed.source).toBeNull();
+    expect(probed.dumps).toEqual([]);
+  });
+
+  it('ranks dumps alike by compression, then by URL, whatever the register’s order', async () => {
+    const dumps = [
+      dump('b.nt'),
+      dump('c.nt.gz', { compressed: true }),
+      dump('a.nt'),
+    ];
+    const expected = [
+      'http://example.org/c.nt.gz',
+      'http://example.org/a.nt',
+      'http://example.org/b.nt',
+    ];
+
+    expect(urlsOf(await probe(everyDump, dumps))).toEqual(expected);
+    expect(urlsOf(await probe(everyDump, [...dumps].reverse()))).toEqual(
+      expected,
+    );
+  });
+
+  it('keeps the importer’s ranking over compression and URL', async () => {
+    const turtle = new Distribution(
+      new URL('http://example.org/a.ttl.gz'),
+      'text/turtle',
+    );
+    turtle.compressFormat = 'application/gzip';
+    const nTriples = dump('b.nt');
+    const nTriplesFirst = (distributions: Distribution[]) =>
+      [...distributions].sort(
+        (a, b) =>
+          Number(b.mimeType === 'application/n-triples') -
+          Number(a.mimeType === 'application/n-triples'),
+      );
+
+    const probed = await probe(nTriplesFirst, [turtle, nTriples]);
+
+    expect(urlsOf(probed)).toEqual([
+      'http://example.org/b.nt',
+      'http://example.org/a.ttl.gz',
+    ]);
+  });
+
+  it('ignores modification dates, which a partial dump may have newest', async () => {
+    const probed = await probe(everyDump, [
+      dump('b-full.nt', { modified: '2025-12-04' }),
+      dump('c-sample.nt', { modified: '2026-10-02' }),
+    ]);
+
+    expect(urlsOf(probed)).toEqual([
+      'http://example.org/b-full.nt',
+      'http://example.org/c-sample.nt',
+    ]);
   });
 });

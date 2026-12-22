@@ -14,6 +14,8 @@ import {
 } from '../../src/distribution/index.js';
 import { sourceFingerprint } from '../../src/provenance/sourceFingerprint.js';
 
+/** An importer’s candidates that accept every dump, in the given order. */
+const everyDump = (distributions: Distribution[]) => distributions;
 const endpoint = new URL('http://localhost:7001/sparql');
 
 function makeResolver(importer: Importer): ImportResolver {
@@ -45,6 +47,7 @@ describe('ImportResolver with a local file', () => {
   it('imports the file and resolves to the local endpoint', async () => {
     const dataset = Dataset.localFile(path);
     const importer: Importer = {
+      candidates: everyDump,
       import: vi.fn(async ([candidate]: Distribution[]) => ({
         type: 'successful' as const,
         distribution: candidate!,
@@ -64,7 +67,7 @@ describe('ImportResolver with a local file', () => {
   });
 
   it('fingerprints the file, so an unchanged one can be skipped', async () => {
-    const resolver = makeResolver({ import: vi.fn() });
+    const resolver = makeResolver({ candidates: everyDump, import: vi.fn() });
 
     const { source } = await resolver.probe(Dataset.localFile(path));
 
@@ -74,7 +77,7 @@ describe('ImportResolver with a local file', () => {
   });
 
   it('does not import a file: URL a registry described', async () => {
-    const importer: Importer = { import: vi.fn() };
+    const importer: Importer = { candidates: everyDump, import: vi.fn() };
     const resolver = makeResolver(importer);
     const dataset = new Dataset({
       iri: new URL('https://example.org/dataset'),

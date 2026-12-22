@@ -34,6 +34,8 @@ The fingerprint combines two signals:
 - **Modification date**: the most recent of the dataset description’s declared `dct:modified` and the artifact’s HTTP `Last-Modified` collected by the probe. Taking the maximum keeps a stale declared date from masking a newer upload – publishers routinely leave `dct:modified` behind – erring toward reprocessing rather than serving stale output.
 - **Byte size**: the probe’s `Content-Length`, falling back to the declared `dcat:byteSize`.
 
+When a dataset offers several data dumps, the fingerprint is that of the dump the import uses, so a change to another dump reprocesses nothing. Which dump that is follows a fixed ranking, not the order the dataset description lists them in: the importer’s format preference, then compression, then the access URL. If a better-ranked dump failed to import, a change to it does reprocess the dataset, as it might import now (see [Source-change fingerprint](../reference/pipeline#source-change-fingerprint)).
+
 A live SPARQL endpoint exposes neither signal, so endpoint-backed datasets are always reprocessed; the same goes for a data dump whose probe yields no usable date or size. Malformed metadata – an unparseable date, a non-numeric length – is treated as absent rather than corrupting the fingerprint.
 
 The downloader reuses the same modification date as its change signal: a cached dump file at least as new as that date is not downloaded again. The skip layer and the download layer agree by construction, so there is no separate cache state to store or invalidate.

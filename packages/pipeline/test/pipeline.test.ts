@@ -4318,6 +4318,142 @@ describe('Pipeline', () => {
     });
   });
 
+  describe('provenance store gate with several ranked dumps', () => {
+    // Two dumps the import tries in this order: N-Quads, then N-Triples.
+    function rankedDump(name: string, contentLength: number) {
+      const distribution = new Distribution(
+        new URL(`http://example.org/${name}`),
+        'application/n-triples',
+      );
+      const probeResult = new DataDumpProbeResult(
+        distribution.accessUrl.toString(),
+        new Response('', {
+          status: 200,
+          headers: { 'Content-Length': String(contentLength) },
+        }),
+        0,
+      );
+      return { distribution, probeResult };
+    }
+
+    /** A resolver that ranks the dumps as given and imports `importedIndex`,
+     *  or fails every import when it is `null`. */
+    function makeRankedResolver(
+      dumps: ReturnType<typeof rankedDump>[],
+      importedIndex: number | null,
+    ): DistributionResolver & { resolve: ReturnType<typeof vi.fn> } {
+      const probeResults = dumps.map(({ probeResult }) => probeResult);
+      return {
+        probe: vi.fn(
+          async (probedDataset: Dataset) =>
+            new ProbedDistributions(
+              probedDataset,
+              probeResults,
+              dumps[0],
+              null,
+              dumps,
+            ),
+        ),
+        resolve: vi.fn(async (probed: ProbedDistributions) =>
+          importedIndex === null
+            ? new NoDistributionAvailable(
+                probed.dataset,
+                'No SPARQL endpoint or importable data dump available',
+                probeResults,
+                {
+                  type: 'failed',
+                  distribution: dumps.at(-1)!.distribution,
+                  error: 'parse error',
+                },
+              )
+            : new ResolvedDistribution(sparqlDistribution, probeResults, {
+                from: dumps[importedIndex].distribution,
+                durationMs: 1,
+              }),
+        ),
+      };
+    }
+
+    /** Run once and return the record stored, or `undefined` if skipped. */
+    async function run(
+      resolver: DistributionResolver,
+      stored: ProcessingRecord | null,
+    ): Promise<ProcessingRecord | undefined> {
+      const store: ProvenanceStore & { set: ReturnType<typeof vi.fn> } = {
+        get: vi.fn().mockResolvedValue(stored),
+        set: vi.fn().mockResolvedValue(undefined),
+      };
+      await new Pipeline({
+        datasetSelector: makeDatasetSelector(dataset),
+        stages: [makeStage('stage1')],
+        writers: writer,
+        distributionResolver: resolver,
+        provenanceStore: store,
+        pipelineVersion: 'v1',
+      }).run();
+      return store.set.mock.calls[0]?.[1];
+    }
+
+    it('records the first dump’s own fingerprint when it imports', async () => {
+      const dumps = [rankedDump('data.nq', 1000), rankedDump('data.nt', 900)];
+
+      const record = await run(makeRankedResolver(dumps, 0), null);
+
+      expect(record?.sourceFingerprint).toBe(
+        sourceFingerprint(dumps[0].distribution, dumps[0].probeResult),
+      );
+    });
+
+    it('skips a dataset whose import fell through, its dumps unchanged', async () => {
+      const dumps = [rankedDump('data.nq', 1000), rankedDump('data.nt', 900)];
+      const record = await run(makeRankedResolver(dumps, 1), null);
+
+      expect(record?.sourceFingerprint).not.toBe(
+        sourceFingerprint(dumps[0].distribution, dumps[0].probeResult),
+      );
+      expect(await run(makeRankedResolver(dumps, 1), record!)).toBeUndefined();
+    });
+
+    it('reprocesses when a dump that failed to import before changed', async () => {
+      const before = [rankedDump('data.nq', 1000), rankedDump('data.nt', 900)];
+      const record = await run(makeRankedResolver(before, 1), null);
+      const after = [rankedDump('data.nq', 1001), rankedDump('data.nt', 900)];
+
+      expect(await run(makeRankedResolver(after, 0), record!)).toBeDefined();
+    });
+
+    it('skips when only a dump ranked after the imported one changed', async () => {
+      const before = [rankedDump('data.nq', 1000), rankedDump('data.nt', 900)];
+      const record = await run(makeRankedResolver(before, 0), null);
+      const after = [rankedDump('data.nq', 1000), rankedDump('data.nt', 901)];
+
+      expect(await run(makeRankedResolver(after, 0), record!)).toBeUndefined();
+    });
+
+    it('records a failed import under every dump it tried', async () => {
+      const dumps = [rankedDump('data.nq', 1000), rankedDump('data.nt', 900)];
+      const record = await run(makeRankedResolver(dumps, null), null);
+
+      expect(record).toEqual(expect.objectContaining({ status: 'failed' }));
+      expect(
+        await run(makeRankedResolver(dumps, null), record!),
+      ).toBeUndefined();
+
+      const changed = [rankedDump('data.nq', 1000), rankedDump('data.nt', 901)];
+      expect(
+        await run(makeRankedResolver(changed, null), record!),
+      ).toBeDefined();
+    });
+
+    it('tries a dump added after those that all failed to import', async () => {
+      const before = [rankedDump('data.nq', 1000), rankedDump('data.nt', 900)];
+      const record = await run(makeRankedResolver(before, null), null);
+      const after = [...before, rankedDump('data.ttl', 800)];
+
+      expect(await run(makeRankedResolver(after, 2), record!)).toBeDefined();
+    });
+  });
+
   describe('resolver phase errors', () => {
     it('skips a dataset and never resolves when probing throws', async () => {
       const probeError = new Error('probe boom');

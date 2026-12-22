@@ -100,4 +100,17 @@ describe('Dataset.distributionsConformingTo', () => {
     expect(dataset.getDownloadDistributions([profile])).toEqual([declared]);
     expect(dataset.getDownloadDistributions()).toEqual([compressed, declared]);
   });
+
+  it('orders the download distributions by URL after compression', () => {
+    const b = download('b');
+    const a = download('a');
+    const compressed = download('c');
+    compressed.compressFormat = 'application/gzip';
+
+    expect(datasetOf(b, compressed, a).getDownloadDistributions()).toEqual([
+      compressed,
+      a,
+      b,
+    ]);
+  });
 });
