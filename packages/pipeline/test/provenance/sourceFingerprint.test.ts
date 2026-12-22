@@ -4,7 +4,10 @@ import {
   DataDumpProbeResult,
   SparqlProbeResult,
 } from '@lde/distribution-probe';
-import { sourceFingerprint } from '../../src/provenance/sourceFingerprint.js';
+import {
+  importFingerprints,
+  sourceFingerprint,
+} from '../../src/provenance/sourceFingerprint.js';
 
 const dumpUrl = 'http://example.org/data.nt';
 
@@ -192,5 +195,70 @@ describe('sourceFingerprint', () => {
         sourceFingerprint(invalidRegister.distribution, invalidRegister.result),
       ).toBe(sourceFingerprint(validOnly.distribution, validOnly.result));
     });
+  });
+});
+
+describe('importFingerprints', () => {
+  function dump(name: string, contentLength?: number) {
+    const distribution = new Distribution(
+      new URL(`http://example.org/${name}`),
+      'application/n-triples',
+    );
+    const headers: Record<string, string> =
+      contentLength === undefined
+        ? {}
+        : { 'Content-Length': String(contentLength) };
+    const probeResult = new DataDumpProbeResult(
+      distribution.accessUrl.toString(),
+      new Response('', { status: 200, headers }),
+      0,
+    );
+    return { distribution, probeResult };
+  }
+
+  it('is the dump’s own fingerprint for the first dump', () => {
+    const first = dump('a.nt', 1000);
+
+    expect(importFingerprints([first]).imported).toEqual([
+      sourceFingerprint(first.distribution, first.probeResult),
+    ]);
+  });
+
+  it('adds the dumps tried before to each later entry', () => {
+    const [first, second] = importFingerprints([
+      dump('a.nq', 1000),
+      dump('b.nt', 900),
+    ]).imported;
+
+    expect(second).not.toBe(first);
+    expect(second).toContain('http://example.org/a.nq');
+    expect(
+      importFingerprints([dump('a.nq', 1001), dump('b.nt', 900)]).imported[1],
+    ).not.toBe(second);
+  });
+
+  it('is null from the first dump without a fingerprint on', () => {
+    expect(
+      importFingerprints([dump('a.nt', 1000), dump('b.ttl'), dump('c.nt', 9)]),
+    ).toEqual({ imported: [expect.any(String), null, null], allFailed: null });
+  });
+
+  it('tells every dump failing apart from any dump importing', () => {
+    const { imported, allFailed } = importFingerprints([
+      dump('a.nq', 1000),
+      dump('b.nt', 900),
+    ]);
+    const { imported: withAnother } = importFingerprints([
+      dump('a.nq', 1000),
+      dump('b.nt', 900),
+      dump('c.ttl', 800),
+    ]);
+
+    expect(allFailed).not.toBeNull();
+    expect([...imported, ...withAnother]).not.toContain(allFailed);
+  });
+
+  it('is empty without dumps', () => {
+    expect(importFingerprints([])).toEqual({ imported: [], allFailed: null });
   });
 });

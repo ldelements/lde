@@ -106,12 +106,13 @@ export class ImportResolver implements DistributionResolver {
   ): Promise<ProbedDistributions> {
     const probed = await this.inner.probe(dataset, callbacks);
 
-    // Choosing the dump here (not in resolve) keeps the import cost out of the
-    // probe phase while still letting the pipeline fingerprint the dump it
-    // would import.
+    // Ranking the dumps here (not in resolve) keeps the import cost out of the
+    // probe phase while still letting the pipeline fingerprint exactly the
+    // dumps the importer will try.
+    const dumps = this.rankDumps(dataset, probed.probeResults);
     const available: Record<SourceKind, ProbedSource | null> = {
       endpoint: this.selectEndpoint(dataset, probed),
-      dump: this.selectImportCandidate(dataset, probed.probeResults),
+      dump: dumps[0] ?? null,
     };
     const [source = null, fallback = null] = this.sources
       .map((kind) => available[kind])
@@ -122,6 +123,7 @@ export class ImportResolver implements DistributionResolver {
       probed.probeResults,
       source,
       fallback,
+      dumps,
     );
   }
 
@@ -145,7 +147,7 @@ export class ImportResolver implements DistributionResolver {
       );
     }
 
-    return this.importDataset(probed.dataset, probed.probeResults, callbacks);
+    return this.importDataset(probed, callbacks);
   }
 
   async resolveFallback(
@@ -166,7 +168,7 @@ export class ImportResolver implements DistributionResolver {
         probed.probeResults,
       );
     }
-    return this.importDataset(probed.dataset, probed.probeResults, callbacks);
+    return this.importDataset(probed, callbacks);
   }
 
   /**
@@ -202,46 +204,40 @@ export class ImportResolver implements DistributionResolver {
   }
 
   /**
-   * The preferred importable data dump and its probe result, or `null` if no
-   * downloadable distribution passed probing.
+   * The data dumps the importer will try, in the order it tries them, each
+   * with its probe result: the downloadable distributions that passed probing,
+   * as {@link Importer.candidates} ranks them. The importer gets them in the
+   * order of {@link Dataset.getDownloadDistributions}, which does not depend
+   * on the order a register lists them in.
    */
-  private selectImportCandidate(
+  private rankDumps(
     dataset: Dataset,
     probeResults: ProbeResultType[],
-  ): ProbedSource | null {
-    const candidate = this.importCandidates(dataset, probeResults)[0];
-    if (!candidate) return null;
-    const probeResult = probeResults.find(
-      (result) => result.url === candidate.accessUrl.toString(),
-    );
-    return probeResult ? { distribution: candidate, probeResult } : null;
-  }
-
-  /**
-   * Downloadable distributions whose access URL passed probing, in preference
-   * order (compressed first, see {@link Dataset.getDownloadDistributions}).
-   */
-  private importCandidates(
-    dataset: Dataset,
-    probeResults: ProbeResultType[],
-  ): Distribution[] {
-    const successfulUrls = new Set(
-      probeResults
-        .filter((r) => !(r instanceof NetworkError) && r.isSuccess())
-        .map((r) => r.url),
-    );
-
-    return dataset
+  ): ProbedSource[] {
+    const passed = new Map<string, ProbeResultType>();
+    for (const result of probeResults) {
+      if (!(result instanceof NetworkError) && result.isSuccess()) {
+        passed.set(result.url, result);
+      }
+    }
+    const downloadable = dataset
       .getDownloadDistributions(this.profiles)
-      .filter((d) => d.accessUrl && successfulUrls.has(d.accessUrl.toString()));
+      .filter((distribution) => passed.has(distribution.accessUrl.toString()));
+
+    return this.options.importer
+      .candidates(downloadable)
+      .flatMap((distribution) => {
+        const probeResult = passed.get(distribution.accessUrl.toString());
+        return probeResult ? [{ distribution, probeResult }] : [];
+      });
   }
 
   private async importDataset(
-    dataset: Dataset,
-    probeResults: ProbeResultType[],
+    probed: ProbedDistributions,
     callbacks?: ResolveCallbacks,
   ): Promise<ResolvedDistribution | NoDistributionAvailable> {
-    const candidates = this.importCandidates(dataset, probeResults);
+    const { dataset, probeResults } = probed;
+    const candidates = probed.dumps.map(({ distribution }) => distribution);
 
     // Establish a trustworthy change signal for the downloader so it can skip
     // redundant downloads (and preserve the QLever index cache). For a data
@@ -250,18 +246,14 @@ export class ImportResolver implements DistributionResolver {
     // register date must never mask a newer upload (openarchieven publishes
     // dumps with a months-old `dct:modified`, see #436). Taking the maximum errs
     // toward reprocessing rather than serving stale output.
-    for (const candidate of candidates) {
-      const probeResult = probeResults.find(
-        (r) => r.url === candidate.accessUrl.toString(),
-      );
+    for (const { distribution, probeResult } of probed.dumps) {
       if (
-        probeResult &&
         !(probeResult instanceof NetworkError) &&
         probeResult.lastModified &&
-        (candidate.lastModified === undefined ||
-          probeResult.lastModified > candidate.lastModified)
+        (distribution.lastModified === undefined ||
+          probeResult.lastModified > distribution.lastModified)
       ) {
-        candidate.lastModified = probeResult.lastModified;
+        distribution.lastModified = probeResult.lastModified;
       }
     }
 

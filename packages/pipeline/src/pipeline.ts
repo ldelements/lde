@@ -25,11 +25,15 @@ import { FileWriter } from './writer/fileWriter.js';
 import {
   type DistributionResolver,
   type ProbedDistributions,
+  type ProbedSource,
   NoDistributionAvailable,
   ResolvedDistribution,
 } from './distribution/resolver.js';
 import { SparqlDistributionResolver } from './distribution/index.js';
-import { sourceFingerprint } from './provenance/sourceFingerprint.js';
+import {
+  importFingerprints,
+  sourceFingerprint,
+} from './provenance/sourceFingerprint.js';
 import { shouldReprocess } from './provenance/reprocessDecision.js';
 import type { ProcessingRecord } from './provenance/record.js';
 import type { ProvenanceStore } from './provenance/store.js';
@@ -733,9 +737,30 @@ export class Pipeline<Out = Quad> {
 
     // Derive the source-change fingerprint from the probed source: null for a
     // live SPARQL endpoint (always reprocess) or when no source is available.
-    // Reassigned to the dump’s fingerprint once a reactive fallback has re-run
-    // the stages against one, so change-detection can skip an unchanged dump
-    // on a next run where the endpoint fails probing.
+    // A data dump is fingerprinted together with the dumps its import tries
+    // before it (see importFingerprints), so the record names exactly what was
+    // imported. Reassigned once the import tells which dump it ended on, and
+    // once a reactive fallback has re-run the stages against a dump, so
+    // change-detection can skip an unchanged dump on a next run where the
+    // endpoint fails probing.
+    const { imported: dumpFingerprints, allFailed: allDumpsFailedFingerprint } =
+      importFingerprints(probed.dumps);
+    const resolvedFingerprint = (
+      resolved: ResolvedDistribution,
+      source: ProbedSource | null,
+    ): string | null => {
+      const from = resolved.imported?.from;
+      const index = probed.dumps.findIndex(
+        ({ distribution }) => distribution === from,
+      );
+      if (index !== -1) return dumpFingerprints[index];
+      // A resolver that ranks no dumps: the imported dump’s own fingerprint.
+      if (from) return ownFingerprint(from, probed.probeResults);
+      return source
+        ? sourceFingerprint(source.distribution, source.probeResult)
+        : null;
+    };
+    const sourceIsRankedDump = probed.source === probed.dumps[0];
     let fingerprint = probed.source
       ? sourceFingerprint(probed.source.distribution, probed.source.probeResult)
       : null;
@@ -751,13 +776,18 @@ export class Pipeline<Out = Quad> {
         // periodic full reprocess is the backstop.
         stored = null;
       }
+      // Unchanged when the record matches any way the import may end: the
+      // dumps ranked after the one it ended on last time do not count.
+      const possibleFingerprints = sourceIsRankedDump
+        ? [...dumpFingerprints, allDumpsFailedFingerprint]
+        : [fingerprint];
       if (
-        !shouldReprocess(
-          {
-            sourceFingerprint: fingerprint,
-            pipelineVersion: logicVersion!,
-          },
-          stored,
+        possibleFingerprints.some(
+          (sourceFingerprint) =>
+            !shouldReprocess(
+              { sourceFingerprint, pipelineVersion: logicVersion! },
+              stored,
+            ),
         )
       ) {
         skip({ code: 'unchanged', message: 'Unchanged since last run' });
@@ -801,8 +831,18 @@ export class Pipeline<Out = Quad> {
           type: 'distributionValidated',
           dataset,
           distribution: resolved.importFailed.distribution,
-          verdict: importOutcomeToVerdict(resolved.importFailed, fingerprint),
+          verdict: importOutcomeToVerdict(
+            resolved.importFailed,
+            ownFingerprint(
+              resolved.importFailed.distribution,
+              probed.probeResults,
+            ),
+          ),
         });
+        // A failed import tried every ranked dump.
+        if (sourceIsRankedDump) {
+          fingerprint = allDumpsFailedFingerprint;
+        }
       }
       // A source that failed to resolve gives way to the next listed one: an
       // endpoint after a dump that could not be imported.
@@ -836,15 +876,12 @@ export class Pipeline<Out = Quad> {
       // over – null for an endpoint, so the next run retries the import.
       resolved = fallback;
       tookOver = true;
-      fingerprint = probed.fallback
-        ? sourceFingerprint(
-            probed.fallback.distribution,
-            probed.fallback.probeResult,
-          )
-        : null;
+      fingerprint = resolvedFingerprint(fallback, probed.fallback);
+    } else {
+      fingerprint = resolvedFingerprint(resolved, probed.source);
     }
 
-    this.reportSelectedDistribution(runId, dataset, resolved, fingerprint);
+    this.reportSelectedDistribution(runId, dataset, resolved);
 
     const timeout: TimeoutPolicy = this.timeoutFactory();
     const unsubscribe = timeout.subscribe?.({
@@ -898,22 +935,11 @@ export class Pipeline<Out = Quad> {
             // selected/validated under its own change fingerprint so the next
             // run can skip an unchanged dump (the endpoint's fingerprint is
             // null, which would force a re-import every run).
-            let fallbackFingerprint = fingerprint;
-            if (fallback.imported) {
-              const dump = fallback.imported.from;
-              const dumpProbeResult = probed.probeResults.find(
-                (result) => result.url === dump.accessUrl.toString(),
-              );
-              if (dumpProbeResult) {
-                fallbackFingerprint = sourceFingerprint(dump, dumpProbeResult);
-              }
-            }
-            this.reportSelectedDistribution(
-              runId,
-              dataset,
+            const fallbackFingerprint = resolvedFingerprint(
               fallback,
-              fallbackFingerprint,
+              probed.fallback,
             );
+            this.reportSelectedDistribution(runId, dataset, fallback);
             // Discard the endpoint-sourced partial output before the re-run so
             // the dump-sourced stats replace it rather than appending to it.
             await runWriter.reset?.(dataset);
@@ -944,7 +970,10 @@ export class Pipeline<Out = Quad> {
               distribution: fallback.importFailed.distribution,
               verdict: importOutcomeToVerdict(
                 fallback.importFailed,
-                fingerprint,
+                ownFingerprint(
+                  fallback.importFailed.distribution,
+                  probed.probeResults,
+                ),
               ),
             });
           }
@@ -1145,7 +1174,6 @@ export class Pipeline<Out = Quad> {
     runId: string,
     dataset: Dataset,
     resolved: ResolvedDistribution,
-    fingerprint: string | null,
   ): void {
     this.report(runId, {
       type: 'distributionSelected',
@@ -1166,7 +1194,7 @@ export class Pipeline<Out = Quad> {
             tripleCount: resolved.imported.tripleCount,
             warnings: [],
           },
-          fingerprint,
+          ownFingerprint(resolved.imported.from, resolved.probeResults),
         ),
       });
     }
@@ -1456,6 +1484,20 @@ function* allStages(
     yield stage;
     yield* allStages(stage.stages);
   }
+}
+
+/**
+ * A distribution’s own source fingerprint, judged from its probe result among
+ * `probeResults`, or `null` when it was not probed.
+ */
+function ownFingerprint(
+  distribution: Distribution,
+  probeResults: readonly ProbeResultType[],
+): string | null {
+  const probeResult = probeResults.find(
+    (result) => result.url === distribution.accessUrl.toString(),
+  );
+  return probeResult ? sourceFingerprint(distribution, probeResult) : null;
 }
 
 function mapProbeResult(

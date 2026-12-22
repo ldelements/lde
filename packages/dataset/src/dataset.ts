@@ -87,27 +87,29 @@ export class Dataset {
 
   /**
    * The distributions that can be downloaded rather than queried, compressed
-   * ones first.
+   * ones first, then by access URL, so the order never depends on the one they
+   * were described in.
    *
    * @param profiles Narrow them first with {@link distributionsConformingTo}.
    */
   public getDownloadDistributions(
     profiles: readonly URL[] = [],
   ): Distribution[] {
-    const downloadable = this.distributionsConformingTo(profiles).filter(
-      (distribution) => !distribution.isSparql(),
-    );
-
-    return [
-      // Prefer compressed distributions.
-      ...downloadable.filter(
-        (distribution) => distribution.compressFormat !== undefined,
-      ),
-      ...downloadable.filter(
+    return this.distributionsConformingTo(profiles)
+      .filter(
         (distribution) =>
-          distribution.compressFormat === undefined &&
-          distribution.mimeType !== undefined,
-      ),
-    ];
+          !distribution.isSparql() &&
+          (distribution.compressFormat !== undefined ||
+            distribution.mimeType !== undefined),
+      )
+      .sort((a, b) => {
+        const aUrl = a.accessUrl.toString();
+        const bUrl = b.accessUrl.toString();
+        return (
+          Number(b.compressFormat !== undefined) -
+            Number(a.compressFormat !== undefined) ||
+          Number(aUrl > bUrl) - Number(aUrl < bUrl)
+        );
+      });
   }
 }

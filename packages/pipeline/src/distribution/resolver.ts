@@ -62,6 +62,12 @@ export class ProbedDistributions {
      * {@link DistributionResolver.resolveFallback}; `null` if there is none.
      */
     readonly fallback: ProbedSource | null = null,
+    /**
+     * The data dumps an import tries, in the order it tries them, until one
+     * succeeds; empty for a resolver that never imports. When {@link source}
+     * or {@link fallback} is a data dump, it is the first of these.
+     */
+    readonly dumps: readonly ProbedSource[] = [],
   ) {}
 }
 

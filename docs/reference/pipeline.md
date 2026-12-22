@@ -113,7 +113,7 @@ const resolver = new ImportResolver(
 
 The rule applies across source kinds: with `['dump', 'endpoint']`, a SPARQL distribution that declares the profile is used rather than a dump that does not. For a SPARQL distribution, the [`default-graph-uri`](https://www.w3.org/TR/sparql11-protocol/#dataset) parameter of its access URL names the graph that holds the data; it becomes the distribution’s `namedGraph`, which queries scope with `FROM`.
 
-For custom resolution, implement the `DistributionResolver` interface. It works in two phases, so the pipeline can [skip an unchanged dataset](../guide/skip-unchanged-datasets) before paying any import cost: `probe(dataset)` probes every distribution and picks the source-to-be without importing; `resolve(probed)` turns that source into a usable SPARQL endpoint, importing a data dump only when the source is one. Two optional methods complete the contract: `resolveFallback(probed)` re-resolves to an imported dump after a probed endpoint fails stages at runtime (the reactive fallback – a resolver without it keeps the endpoint-sourced partial output), and `cleanup()`, called after each dataset, e.g. to stop a local server.
+For custom resolution, implement the `DistributionResolver` interface. It works in two phases, so the pipeline can [skip an unchanged dataset](../guide/skip-unchanged-datasets) before paying any import cost: `probe(dataset)` probes every distribution and picks the source-to-be without importing, listing in `dumps` the data dumps an import will try, in order; `resolve(probed)` turns that source into a usable SPARQL endpoint, importing a data dump only when the source is one. Two optional methods complete the contract: `resolveFallback(probed)` re-resolves to an imported dump after a probed endpoint fails stages at runtime (the reactive fallback – a resolver without it keeps the endpoint-sourced partial output), and `cleanup()`, called after each dataset, e.g. to stop a local server.
 
 ### Failure isolation
 
@@ -638,6 +638,8 @@ Two implementations ship with the package:
 #### Source-change fingerprint
 
 `sourceFingerprint(distribution, probeResult)` derives a cheap, opaque change signal for a distribution from metadata the probe already collected – no body download. For a data dump it combines the most recent of the register’s `dct:modified` and the artifact’s HTTP `Last-Modified` with the byte size (the probe’s `Content-Length`, falling back to the declared `dcat:byteSize`). It returns `null` for a live SPARQL endpoint, or when no date and no size can be established – a `null` fingerprint never compares equal, so such a distribution is always reprocessed.
+
+When a dataset has several data dumps, `ImportResolver` ranks them while probing, in the order the import will try them: by the importer’s [candidates](./sparql-importer#candidates), and among dumps the importer ranks alike compressed first, then by access URL. Modification dates play no part, since the most recently touched dump may be a partial one. Each possible outcome has its own fingerprint: the first dump’s own fingerprint when it imports, for a later dump its own combined with those of the dumps that failed before it, and a separate one for every dump failing, so a dump added after them is tried. The pipeline records the one for the dump the import ended on, and skips a dataset whose record matches any of them. A change to a dump ranked after the imported one therefore reprocesses nothing, while a change to a dump that failed before – which might import now – does.
 
 ### Plugins
 

@@ -21,11 +21,22 @@ export interface Importer {
   /**
    * Import one of the given {@link Distribution}s to a SPARQL server.
    *
-   * The importer picks the first distribution whose format it supports,
-   * downloads it, and indexes it. Returns {@link NotSupported} when none of
+   * The importer tries exactly the distributions {@link candidates} returns,
+   * in that order, downloading and indexing each until one succeeds, and
+   * returns that import. A caller can therefore tell which distributions were
+   * tried from the result alone: those ranked before the returned one, or all
+   * of them when the import failed. Returns {@link NotSupported} when none of
    * the distributions use a supported format.
    */
   import(distributions: Distribution[]): Promise<ImportResult>;
+
+  /**
+   * The given distributions this importer would try, in the order it tries
+   * them, leaving out those it cannot import. Pure: the same distributions
+   * yield the same order, and distributions the importer ranks alike keep
+   * their given order.
+   */
+  candidates(distributions: Distribution[]): Distribution[];
 }
 
 /** The outcome of {@link Importer.import}, discriminated by its `type`. */

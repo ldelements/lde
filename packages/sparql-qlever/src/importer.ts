@@ -69,8 +69,15 @@ export class Importer implements ImporterInterface {
     };
   }
 
-  public async import(distributions: Distribution[]): Promise<ImportResult> {
-    const downloadDistributions = distributions
+  /**
+   * The given distributions with an {@link acceptedMediaTypes | accepted media
+   * type}, ordered by that list. Distributions that declare no media type are
+   * left out, because the importer tells the format from it.
+   */
+  public candidates(
+    distributions: Distribution[],
+  ): (Distribution & { mimeType: string })[] {
+    return distributions
       .filter(
         (distribution): distribution is Distribution & { mimeType: string } =>
           distribution.mimeType !== undefined &&
@@ -81,6 +88,10 @@ export class Importer implements ImporterInterface {
           acceptedMediaTypes.indexOf(a.mimeType) -
           acceptedMediaTypes.indexOf(b.mimeType),
       );
+  }
+
+  public async import(distributions: Distribution[]): Promise<ImportResult> {
+    const downloadDistributions = this.candidates(distributions);
     if (downloadDistributions.length === 0) {
       return { type: 'not-supported' };
     }

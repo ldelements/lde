@@ -48,6 +48,60 @@ function stubTaskRunner(tripleCount = 42): TaskRunner<string> & {
 }
 
 describe('Importer', () => {
+  describe('candidates', () => {
+    const importer = new Importer({ taskRunner: stubTaskRunner() });
+    const distribution = (
+      name: string,
+      mediaType?: string,
+      compressFormat?: string,
+    ) => {
+      const result = new Distribution(
+        new URL(`https://example.com/${name}`),
+        mediaType,
+      );
+      result.compressFormat = compressFormat;
+      return result;
+    };
+
+    it('orders the distributions by accepted media type', () => {
+      const rdfXml = distribution(
+        'dump.rdf.gz',
+        'application/rdf+xml',
+        'application/gzip',
+      );
+      const nTriples = distribution('dump.nt', 'application/n-triples');
+      const nQuads = distribution('dump.nq', 'application/n-quads');
+
+      expect(importer.candidates([rdfXml, nTriples, nQuads])).toEqual([
+        nQuads,
+        nTriples,
+        rdfXml,
+      ]);
+    });
+
+    it('keeps the given order among distributions of the same media type', () => {
+      const compressed = distribution(
+        'dump.nt.gz',
+        'application/n-triples',
+        'application/gzip',
+      );
+      const plain = distribution('dump.nt', 'application/n-triples');
+
+      expect(importer.candidates([compressed, plain])).toEqual([
+        compressed,
+        plain,
+      ]);
+    });
+
+    it('leaves out distributions without or with an unsupported media type', () => {
+      const untyped = distribution('dump.gz', undefined, 'application/gzip');
+      const csv = distribution('dump.csv', 'text/csv');
+      const zip = distribution('dump.zip', 'application/zip');
+
+      expect(importer.candidates([untyped, csv, zip])).toEqual([]);
+    });
+  });
+
   describe('import', () => {
     it('imports Turtle data', async () => {
       const taskRunner = new DockerTaskRunner({

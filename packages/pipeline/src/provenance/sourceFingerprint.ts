@@ -59,6 +59,40 @@ export function sourceFingerprint(
 }
 
 /**
+ * The source fingerprint to record for each outcome of importing `dumps` in
+ * order (see `ProbedDistributions.dumps`): `imported[k]` when dump *k* imports
+ * after the dumps before it failed, and `allFailed` when every dump fails.
+ *
+ * `imported[0]` is the first dump’s own {@link sourceFingerprint}. A later
+ * entry adds every dump tried before it, so a change to one of those – which
+ * might import now – reprocesses the dataset, while a change to a dump ranked
+ * after the imported one does not. `allFailed` covers every dump and differs
+ * from each entry, so a dump added after them all is tried. A dump without a
+ * fingerprint makes its entry, every later one and `allFailed` `null`.
+ */
+export function importFingerprints(
+  dumps: readonly {
+    distribution: Distribution;
+    probeResult: ProbeResultType;
+  }[],
+): { imported: (string | null)[]; allFailed: string | null } {
+  // Each entry is the dumps tried before, as `url=fingerprint`, then the
+  // imported dump’s own fingerprint.
+  const imported: (string | null)[] = dumps.map(() => null);
+  let triedBefore = '';
+  for (const [index, { distribution, probeResult }] of dumps.entries()) {
+    const own = sourceFingerprint(distribution, probeResult);
+    if (own === null) break;
+    imported[index] = triedBefore + own;
+    triedBefore += `${distribution.accessUrl.toString()}=${own} `;
+  }
+  // `failed` holds neither the `=` of a tried dump nor the `|` of a
+  // fingerprint, so it never ends an entry of `imported`.
+  const last = imported.at(-1);
+  return { imported, allFailed: last ? `${last} failed` : null };
+}
+
+/**
  * The most recent of the given dates, ignoring `undefined` and Invalid Dates.
  * Filtering invalid dates keeps a malformed metadata value from being selected
  * (which would make `toISOString` throw) and from sticking ahead of a valid
