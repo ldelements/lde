@@ -73,7 +73,7 @@ const { importer, server } = createQlever({
 
 ## Supported formats
 
-The importer accepts distributions with these media types, in preference order – candidates are tried in this order and the first successful import wins:
+The importer accepts distributions with these media types, in preference order – candidates are tried in this order and the first successful import wins. Among distributions of the same media type, the given order decides, so compressed dumps come first. A distribution that declares no media type is never imported. `candidates()` applies these rules, so `ImportResolver` fingerprints the dump the importer will import (see [Candidates](./sparql-importer#candidates)):
 
 1. `application/n-quads`
 2. `application/n-triples`

@@ -17,8 +17,8 @@ components program against. It ships no importer of its own.
 
 ## The `Importer` contract
 
-`import(distributions)` picks the **first** distribution whose format the importer
-supports, downloads it, and indexes it. It resolves to an `ImportResult`: a plain
+`import(distributions)` picks a distribution whose format the importer supports,
+downloads it, and indexes it, trying the next one when that fails. It resolves to an `ImportResult`: a plain
 object whose `type` tells which of three results it is:
 
 - `ImportSuccessful` (`type: 'successful'`) – with the imported `distribution`,
@@ -37,6 +37,44 @@ Check the `type` rather than using `instanceof`, so results still match when
 const result = await importer.import(distributions);
 if (result.type === 'successful') {
   console.log(`Imported ${result.tripleCount} triples`);
+}
+```
+
+### Candidates
+
+An importer may declare `candidates(distributions)`: the given distributions it
+would try, in the order it tries them, leaving out those it cannot import. Its
+`import` then tries them in that order. How it chooses is up to the importer:
+by media type, file extension, size or anything else.
+
+Declaring it lets a caller tell in advance which distribution `import` will
+pick. `ImportResolver` in [@lde/pipeline](./pipeline#distribution-resolver) uses
+it to determine in advance which distribution will be fetched.
+
+```ts
+import type { Distribution } from '@lde/dataset';
+import type { Importer } from '@lde/sparql-importer';
+
+const mediaTypes = ['application/n-triples', 'text/turtle'];
+
+class MyImporter implements Importer {
+  candidates(distributions: Distribution[]) {
+    return distributions
+      .filter(
+        (d) => d.mimeType !== undefined && mediaTypes.includes(d.mimeType),
+      )
+      .sort(
+        (a, b) =>
+          mediaTypes.indexOf(a.mimeType!) - mediaTypes.indexOf(b.mimeType!),
+      );
+  }
+
+  async import(distributions: Distribution[]) {
+    for (const distribution of this.candidates(distributions)) {
+      // download and index; return the first successful result
+    }
+    return { type: 'not-supported' } as const;
+  }
 }
 ```
 

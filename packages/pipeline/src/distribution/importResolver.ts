@@ -202,14 +202,18 @@ export class ImportResolver implements DistributionResolver {
   }
 
   /**
-   * The preferred importable data dump and its probe result, or `null` if no
-   * downloadable distribution passed probing.
+   * The data dump the importer would try first and its probe result, or `null`
+   * if none passed probing. Asking the importer ({@link Importer.candidates})
+   * keeps the fingerprint on the dump that is actually imported; for an
+   * importer that cannot tell, this is the first downloadable distribution.
    */
   private selectImportCandidate(
     dataset: Dataset,
     probeResults: ProbeResultType[],
   ): ProbedSource | null {
-    const candidate = this.importCandidates(dataset, probeResults)[0];
+    const candidates = this.importCandidates(dataset, probeResults);
+    const [candidate] =
+      this.options.importer.candidates?.(candidates) ?? candidates;
     if (!candidate) return null;
     const probeResult = probeResults.find(
       (result) => result.url === candidate.accessUrl.toString(),
@@ -218,8 +222,9 @@ export class ImportResolver implements DistributionResolver {
   }
 
   /**
-   * Downloadable distributions whose access URL passed probing, in preference
-   * order (compressed first, see {@link Dataset.getDownloadDistributions}).
+   * Downloadable distributions whose access URL passed probing, compressed
+   * first (see {@link Dataset.getDownloadDistributions}). The importer orders
+   * them by its own preference; this order is what it is given.
    */
   private importCandidates(
     dataset: Dataset,

@@ -639,6 +639,8 @@ Two implementations ship with the package:
 
 `sourceFingerprint(distribution, probeResult)` derives a cheap, opaque change signal for a distribution from metadata the probe already collected – no body download. For a data dump it combines the most recent of the register’s `dct:modified` and the artifact’s HTTP `Last-Modified` with the byte size (the probe’s `Content-Length`, falling back to the declared `dcat:byteSize`). It returns `null` for a live SPARQL endpoint, or when no date and no size can be established – a `null` fingerprint never compares equal, so such a distribution is always reprocessed.
 
+The pipeline fingerprints the data dump `ImportResolver` chose during probing: the one its importer tries first, as the importer’s [candidates](./sparql-importer#candidates) tell, or the first downloadable distribution when the importer declares none.
+
 ### Plugins
 
 Plugins hook into the pipeline lifecycle via the `PipelinePlugin` interface. Register them in the `plugins` array when constructing a `Pipeline`. A plugin can implement either or both of two hooks, each a `QuadTransform`:

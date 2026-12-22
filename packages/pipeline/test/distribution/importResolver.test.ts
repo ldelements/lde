@@ -10,6 +10,7 @@ import {
   type ResolveCallbacks,
 } from '../../src/distribution/index.js';
 import { Dataset, Distribution } from '@lde/dataset';
+import type { Importer } from '@lde/sparql-importer';
 import type { SparqlServer } from '@lde/sparql-server';
 import { describe, it, expect, vi } from 'vitest';
 
@@ -1095,5 +1096,72 @@ describe('ImportResolver profiles', () => {
     await resolve(resolver, dataset);
 
     expect(importer.import).toHaveBeenCalledWith([other, undeclared]);
+  });
+});
+
+describe('ImportResolver import candidate', () => {
+  const dumpProbe = (distribution: Distribution) =>
+    new DataDumpProbeResult(
+      distribution.accessUrl.toString(),
+      new Response('', { status: 200, headers: { 'Content-Length': '1000' } }),
+      0,
+    );
+  const probe = async (
+    importer: Omit<Importer, 'import'>,
+    ...dumps: Distribution[]
+  ) => {
+    const dataset = new Dataset({
+      iri: new URL('http://example.org/dataset'),
+      distributions: dumps,
+    });
+    const resolver = new ImportResolver(
+      innerNoSparqlEndpoint(dataset, dumps.map(dumpProbe)),
+      {
+        importer: { ...importer, import: vi.fn() },
+        server: makeServer(),
+        sources: ['dump'],
+      },
+    );
+    return resolver.probe(dataset);
+  };
+  const rdfXml = () => {
+    const distribution = new Distribution(
+      new URL('http://example.org/dump.rdf.gz'),
+      'application/rdf+xml',
+    );
+    distribution.compressFormat = 'application/gzip';
+    return distribution;
+  };
+  const nTriples = () =>
+    new Distribution(
+      new URL('http://example.org/dump.nt'),
+      'application/n-triples',
+    );
+
+  it('chooses the dump the importer would try first, not the first compressed one', async () => {
+    const compressed = rdfXml();
+    const preferred = nTriples();
+    const candidates = vi.fn((distributions: Distribution[]) =>
+      distributions.filter((distribution) => distribution === preferred),
+    );
+
+    const { source } = await probe({ candidates }, compressed, preferred);
+
+    expect(candidates).toHaveBeenCalledWith([compressed, preferred]);
+    expect(source?.distribution).toBe(preferred);
+  });
+
+  it('chooses the first downloadable dump when the importer declares no candidates', async () => {
+    const compressed = rdfXml();
+
+    const { source } = await probe({}, nTriples(), compressed);
+
+    expect(source?.distribution).toBe(compressed);
+  });
+
+  it('chooses no dump when the importer would try none', async () => {
+    const { source } = await probe({ candidates: () => [] }, nTriples());
+
+    expect(source).toBeNull();
   });
 });
