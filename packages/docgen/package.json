@@ -41,7 +41,7 @@
     "@tpluscode/rdf-ns-builders": "^7.0.0",
     "commander": "^15.1.0",
     "jsonld": "^9.0.0",
-    "liquidjs": "^10.30.0",
+    "liquidjs": "^10.31.1",
     "rdf-data-factory": "^2.1.0",
     "rdf-dereference": "^5.0.0",
     "rdf-serialize": "^5.1.0",
