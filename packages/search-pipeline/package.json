@@ -27,8 +27,8 @@
   "dependencies": {
     "@lde/search": "^0.53.0",
     "@rdfjs/types": "^2.0.1",
-    "@traqula/generator-sparql-1-1": "^1.5.0",
-    "@traqula/parser-sparql-1-1": "^1.5.0",
+    "@traqula/generator-sparql-1-1": "^1.6.0",
+    "@traqula/parser-sparql-1-1": "^1.6.0",
     "@traqula/rules-sparql-1-1": "^1.5.0",
     "n3": "^2.13.12",
     "tslib": "^2.9.1"

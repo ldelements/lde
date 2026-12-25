@@ -25,8 +25,8 @@
   ],
   "dependencies": {
     "@lde/dataset": "^0.11.0",
-    "@traqula/generator-sparql-1-1": "^1.5.0",
-    "@traqula/parser-sparql-1-1": "^1.5.0",
+    "@traqula/generator-sparql-1-1": "^1.6.0",
+    "@traqula/parser-sparql-1-1": "^1.6.0",
     "@traqula/rules-sparql-1-1": "^1.5.0",
     "ldkit": "^3.0.0",
     "tslib": "^2.9.1"
