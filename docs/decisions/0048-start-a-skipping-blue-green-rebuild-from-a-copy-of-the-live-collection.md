@@ -55,11 +55,16 @@ only when the live collection’s hash is the one this run would record.
 Otherwise the run builds from zero, as before.
 
 A run that builds from zero must reprocess every dataset, but the skip is the
-pipeline’s decision and the copy is the writer’s. They agree because the same
-hash is part of the pipeline version the skips are keyed by:
-`@lde/search-indexer` appends a hash over every root type’s definition to
-`PIPELINE_VERSION` in blue-green mode. A changed definition then changes the
-version, and every record stops matching.
+pipeline’s decision and the copy is the writer’s. So the writer says when it
+took no copy: its `RunWriter` sets `startsEmpty`, and the pipeline then skips
+no dataset, whatever the records say. That covers a changed definition, a
+first run, and a live collection that was dropped or lost while the provenance
+file remained.
+
+`@lde/search-indexer` also appends a hash over every root type’s definition to
+`PIPELINE_VERSION` in blue-green mode, which was how the two agreed before
+`startsEmpty`. A changed definition changes the version, and every record
+stops matching.
 
 ### Copy by export and import
 
@@ -103,14 +108,18 @@ did before it could skip.
 - A run from zero still rolls a failed dataset back. Every run retries it
   while it keeps failing, so a dump that cannot be imported is tried again
   each run.
-- A caller wiring `BlueGreenRebuild` and a provenance store by hand has to put
-  `collectionDefinitionHash` in its pipeline version. Without it, a changed
-  definition starts from zero while unchanged datasets are skipped.
+- A caller wiring `BlueGreenRebuild` and a provenance store by hand needs no
+  `collectionDefinitionHash` in its pipeline version: a run that starts from
+  zero reprocesses every dataset by itself.
 - A Blue/green run that aborts keeps no records, so the next run reprocesses
   every dataset that had changed.
-- One case is not covered: the live collection is dropped or lost while the
-  provenance file remains. The run builds from zero and skips what the file
-  says is unchanged. In-place has the same gap; rotate the pipeline version.
+- A collection that exists but lost part of its documents is not noticed: the
+  run copies what is there and skips what the file says is unchanged. Drop the
+  collection, or rotate the pipeline version.
+- In-place does not say when it starts empty. It could in the run that creates
+  its collection, but if that run stops halfway, the next finds the collection
+  there and skips the datasets the first never reached. After losing an
+  In-place collection, rotate the pipeline version.
 - Until the swap Typesense holds both collections in memory, as blue/green
   always did, and the copy costs an export and an import of the whole
   collection per run. For a large corpus that changes little, In-place stays

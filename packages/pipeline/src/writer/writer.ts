@@ -87,6 +87,14 @@ export interface RunWriter<Item = Quad> extends DatasetWriter<Item> {
   readonly discardsOnAbort?: boolean;
 
   /**
+   * Whether the destination holds nothing of what earlier runs wrote, as a
+   * Blue/green writer building from zero. The pipeline then skips no dataset
+   * as unchanged: a processing record says a dataset was written, not that it
+   * is still there.
+   */
+  readonly startsEmpty?: boolean;
+
+  /**
    * Finalize writing for a dataset. Called after all stages complete for that
    * dataset – successful or not; `outcome` says which, so a writer can gate
    * destructive finalization (an In-place writer’s stale-document sweep) on

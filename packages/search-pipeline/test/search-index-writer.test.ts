@@ -541,6 +541,30 @@ describe('searchIndexWriter', () => {
     expect(run.discardsOnAbort).toBe(true);
   });
 
+  it('starts empty when one of its collections does', async () => {
+    const holding = makeFleet();
+    expect((await openRun(holding)).startsEmpty).toBe(false);
+
+    // One collection with nothing in it, as one a rebuild had to create.
+    const emptied = makeFleet();
+    const run = await searchIndexWriter({
+      schema,
+      writerFor: (searchType) => {
+        const writer = emptied.writerFor(searchType);
+        return searchType.class === PERSON
+          ? {
+              openRun: async (context) => ({
+                ...(await writer.openRun(context)),
+                startsEmpty: true,
+              }),
+            }
+          : writer;
+      },
+    }).openRun(makeRunContext());
+
+    expect(run.startsEmpty).toBe(true);
+  });
+
   it('tolerates engine writers without flush and reset', async () => {
     const written: SearchDocument[] = [];
     const minimalEngine: Writer<SearchDocument> = {
