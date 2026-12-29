@@ -35,4 +35,18 @@ describe('parseRdfToJsonLd', () => {
       'Twelfth',
     ]);
   });
+
+  it('keeps nodes named by IRIs in the order of the source file too', async () => {
+    const filePath = resolve('./test/fixtures/order-iris.ttl');
+    const shapes = await parseRdfToJsonLd(filePath);
+    const names = shapes
+      .filter((shape) => shape['http://www.w3.org/ns/shacl#name'])
+      .map(
+        (shape) =>
+          (
+            shape['http://www.w3.org/ns/shacl#name'] as { '@value': string }[]
+          )[0]['@value'],
+      );
+    expect(names).toEqual(['First', 'Second', 'Third', 'Fourth', 'Fifth']);
+  });
 });

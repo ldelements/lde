@@ -1,7 +1,6 @@
 import { Readable } from 'node:stream';
 import type { Quad, Term } from '@rdfjs/types';
 import { rdfDereferencer } from 'rdf-dereference';
-import { DataFactory } from 'rdf-data-factory';
 import { JsonLdArray } from 'jsonld/jsonld-spec.js';
 import jsonld from 'jsonld';
 import { rdfSerializer } from 'rdf-serialize';
@@ -19,7 +18,7 @@ export async function parseRdfToJsonLd(filePath: string): Promise<JsonLdArray> {
   }
 
   // Convert to n-quads, the only input format that the jsonld library takes.
-  const nq = rdfSerializer.serialize(Readable.from(relabelBlankNodes(quads)), {
+  const nq = rdfSerializer.serialize(Readable.from(quads), {
     contentType: 'application/n-quads',
   });
 
@@ -33,50 +32,48 @@ export async function parseRdfToJsonLd(filePath: string): Promise<JsonLdArray> {
   // it because xsd:string is the JSON-LD default datatype. Without this strip,
   // framing yields { @value, @type } objects that templates render as
   // ‘[object Object]’. See https://github.com/ldelements/lde/issues/369.
-  return stripDefaultStringType(expanded);
+  return stripDefaultStringType(inSourceOrder(expanded, quads));
 }
 
-const dataFactory = new DataFactory();
-
 /**
- * jsonld orders nodes by their blank node labels as strings, which loses the
- * order of the source file: the parser’s labels sort alphabetically, and
- * numbered ones put `b10` before `b2`. Relabel blank nodes in the order the
- * parser first emits them as a subject, zero-padded to one width, so that
+ * jsonld orders nodes by their identifiers as strings, which loses the order of
+ * the source file: IRIs sort alphabetically, blank node labels sort as strings
+ * (`b10` before `b2`), and every blank node sorts before every `https:` IRI.
+ * Sort the nodes in the order the parser first emits them as a subject, so that
  * shapes, and the sections a template renders from them, keep the order in
- * which the source file defines them. A shape referenced before its
- * definition, such as one named in an `sh:node`, still sorts where it is
- * defined.
+ * which the source file defines them, whether they are named by an IRI or a
+ * blank node. A node that is never a subject, such as an IRI named only as an
+ * object, follows in the order it first appears as one.
  */
-function relabelBlankNodes(quads: Quad[]): Quad[] {
-  const labels = new Map<string, string>();
+function inSourceOrder(nodes: JsonLdArray, quads: Quad[]): JsonLdArray {
+  const positions = new Map<string, number>();
   const terms = [
     ...quads.map((quad) => quad.subject),
-    ...quads.flatMap((quad) => [quad.object, quad.graph]),
+    ...quads.map((quad) => quad.object),
   ];
   for (const term of terms) {
-    if (term.termType === 'BlankNode' && !labels.has(term.value)) {
-      labels.set(term.value, '');
+    const id = nodeId(term);
+    if (id !== undefined && !positions.has(id)) {
+      positions.set(id, positions.size);
     }
   }
-  const width = String(labels.size).length;
-  [...labels.keys()].forEach((label, index) =>
-    labels.set(label, `b${String(index).padStart(width, '0')}`),
-  );
+  // Every node that jsonld returns has an @id, taken from a subject or object.
+  const position = (node: object) =>
+    positions.get((node as { '@id': string })['@id']) as number;
+  return [...nodes].sort((first, second) => position(first) - position(second));
+}
 
-  const relabel = <T extends Term>(term: T): T =>
-    (term.termType === 'BlankNode'
-      ? dataFactory.blankNode(labels.get(term.value))
-      : term) as T;
-
-  return quads.map((quad) =>
-    dataFactory.quad(
-      relabel(quad.subject),
-      quad.predicate,
-      relabel(quad.object),
-      relabel(quad.graph),
-    ),
-  );
+/**
+ * The `@id` that jsonld gives the node for an RDF term, if the term is a node.
+ */
+function nodeId(term: Term): string | undefined {
+  if (term.termType === 'NamedNode') {
+    return term.value;
+  }
+  if (term.termType === 'BlankNode') {
+    return `_:${term.value}`;
+  }
+  return undefined;
 }
 
 function stripDefaultStringType<T>(value: T): T {
