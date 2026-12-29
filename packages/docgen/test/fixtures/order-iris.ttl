@@ -1,0 +1,9 @@
+@prefix sh: <http://www.w3.org/ns/shacl#> .
+@prefix ex: <https://example.org/shapes#> .
+
+ex:Zebra a sh:NodeShape ; sh:name "First" ;
+    sh:property [ sh:path <https://example.org/last> ; sh:node ex:Apple ] .
+_:Second a sh:NodeShape ; sh:name "Second" .
+ex:Mango a sh:NodeShape ; sh:name "Third" .
+_:Fourth a sh:NodeShape ; sh:name "Fourth" .
+ex:Apple a sh:NodeShape ; sh:name "Fifth" .
